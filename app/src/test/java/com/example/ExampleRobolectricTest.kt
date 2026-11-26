@@ -147,11 +147,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `install guard protects app stores and detects newly installed Chime and Yahoo Mail`() = runTest {
+    fun `install guard allows non-bank apps and stores while auto-locking newly installed banks and prepaid apps`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertFalse(BankingAppCatalog.installGuardPackages.contains("com.android.vending"))
-        assertTrue(BankingAppCatalog.installGuardPackages.contains("com.google.android.packageinstaller"))
-        assertTrue(BankingAppCatalog.installGuardPackages.contains("com.samsung.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.android.vending"))
+        assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.google.android.packageinstaller"))
+        assertTrue(BankingAppCatalog.installerAndStorePackages.contains("com.samsung.android.packageinstaller"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.vending", "Google Play Store"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.chrome", "Chrome"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.instagram.android", "Instagram"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.supercell.clashofclans", "Clash of Clans"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.youtube", "YouTube"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.example.cashiergame", "Cashier Game", isNonBankCategory = true))
         assertTrue(BankingAppCatalog.isLikelyBankOrMailApp("com.onepay", "OnePay"))
 
         val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
@@ -162,15 +168,20 @@ class ExampleRobolectricTest {
             prefs.setAdminPin("739150")
             prefs.startTwoYearCommitment(1_200_000L)
             assertTrue(prefs.getConfig().isInstallBlockerEnabled)
+            assertFalse(prefs.getConfig().isAiStudioWebBlockerEnabled)
+            assertTrue(prefs.getConfig().isOnlineBankingWebBlockerEnabled)
 
             val repo = VaultRepository(context, db.vaultDao(), prefs)
             repo.ensureSeeded()
 
-            // Simulate newly installed Chime, Yahoo Mail Lite, and an unknown bank APK + benign app
+            // Simulate newly installed Chime, Yahoo Mail, a bank, plus non-bank social/game/video apps
             val chimeBlocked = repo.handleNewlyInstalledPackage("com.onedebit.chime", "Chime")
             val yahooBlocked = repo.handleNewlyInstalledPackage("com.yahoo.mobile.client.android.mail", "Yahoo Mail")
             val customBankBlocked = repo.handleNewlyInstalledPackage("com.acme.creditunion", "Acme Credit Union")
             val weatherIgnored = repo.handleNewlyInstalledPackage("com.example.weather", "Local Weather")
+            val socialIgnored = repo.handleNewlyInstalledPackage("com.instagram.android", "Instagram")
+            val gameIgnored = repo.handleNewlyInstalledPackage("com.supercell.clashofclans", "Clash of Clans")
+            val videoIgnored = repo.handleNewlyInstalledPackage("com.google.android.youtube", "YouTube")
 
             assertEquals("Chime", chimeBlocked?.displayName)
             assertTrue(chimeBlocked?.isBlocked == true)
@@ -179,11 +190,17 @@ class ExampleRobolectricTest {
             assertEquals("Acme Credit Union", customBankBlocked?.displayName)
             assertTrue(customBankBlocked?.isBlocked == true)
             assertEquals(null, weatherIgnored)
+            assertEquals(null, socialIgnored)
+            assertEquals(null, gameIgnored)
+            assertEquals(null, videoIgnored)
 
             val activePackages = repo.getActiveBlockedPackages()
             assertTrue(activePackages.contains("com.onedebit.chime"))
             assertTrue(activePackages.contains("com.yahoo.mobile.client.android.mail"))
             assertTrue(activePackages.contains("com.acme.creditunion"))
+            assertFalse(activePackages.contains("com.instagram.android"))
+            assertFalse(activePackages.contains("com.supercell.clashofclans"))
+            assertFalse(activePackages.contains("com.google.android.youtube"))
 
             val events = db.vaultDao().observeSecurityEvents().first()
             assertTrue(events.any { it.eventType == VaultRepository.EVENT_INSTALL_BLOCKED && it.packageName == "com.onedebit.chime" })
@@ -194,7 +211,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `dns packet filter blocks online banking, banking institutions, prepaid banks, AI Studio, and DoH domains`() {
+    fun `dns packet filter blocks online banking, banking institutions, prepaid banks, and DoH while allowing video and research`() {
         assertTrue(DnsPacketFilter.isAiStudioDomain("aistudio.google.com"))
         assertTrue(DnsPacketFilter.isAiStudioDomain("makersuite.google.com"))
         assertTrue(DnsPacketFilter.isBlockedDomain("aistudio.google.com"))
@@ -210,6 +227,22 @@ class ExampleRobolectricTest {
         assertTrue(DnsPacketFilter.isBlockedDomain("walmartmoneycard.com"))
         assertFalse(DnsPacketFilter.isBlockedDomain("www.wikipedia.org"))
         assertFalse(DnsPacketFilter.isBlockedDomain("github.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("www.youtube.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("youtu.be"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("www.google.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("scholar.google.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("openai.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("chatgpt.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("claude.ai"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("www.yahoo.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("search.yahoo.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("federalreserve.gov"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("economics.harvard.edu"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("vimeo.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("stackoverflow.com"))
+        assertFalse(DnsPacketFilter.isBlockedDomain("arxiv.org"))
+        assertTrue(DnsPacketFilter.isBlockedDomain("mail.yahoo.com"))
+        assertTrue(DnsPacketFilter.isBlockedDomain("login.yahoo.com"))
 
         assertTrue(BankingAppCatalog.isBrowserApp("com.android.chrome"))
         assertTrue(BankingAppCatalog.isBrowserApp("com.sec.android.app.sbrowser"))
@@ -264,5 +297,131 @@ class ExampleRobolectricTest {
         assertEquals(0x50.toByte(), nxResponse[23])
         assertEquals(0x81.toByte(), nxResponse[30])
         assertEquals(0x83.toByte(), nxResponse[31])
+    }
+
+    @Test
+    fun `android software update detection allows settings updates while blocking tamper screens`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Detected system/OEM update packages and Settings update activities
+        assertTrue(BankingAppCatalog.isSoftwareUpdatePackage("com.samsung.android.fotaagent"))
+        assertTrue(BankingAppCatalog.isSoftwareUpdatePackage("com.wssyncmldm"))
+        assertTrue(BankingAppCatalog.isSoftwareUpdatePackage("com.android.dynsystem"))
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.Settings\$SystemUpdateActivity"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.SubSettings\$SoftwareUpdateFragment"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.google.android.gms",
+                "com.google.android.gms.update.SystemUpdateActivity"
+            )
+        )
+
+        // Tamper-sensitive Settings screens stay rejected even inside Settings
+        assertFalse(
+            BankingAppCatalog.isSoftwareUpdateActivity(
+                "com.android.settings",
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isTamperSensitiveSettingsClass(
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isTamperSensitiveSettingsClass(
+                "com.android.settings.MasterClear"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isTamperSensitiveSettingsClass(
+                "com.android.settings.DeviceAdminAdd"
+            )
+        )
+
+        // Software update grace window operates independently from full Settings PIN grace window
+        assertFalse(prefs.isInSoftwareUpdateGraceWindow())
+        prefs.grantSoftwareUpdateGraceWindow(60_000L)
+        assertTrue(prefs.isInSoftwareUpdateGraceWindow())
+        assertFalse(prefs.isInSettingsGraceWindow())
+        prefs.revokeSoftwareUpdateGraceWindow()
+        assertFalse(prefs.isInSoftwareUpdateGraceWindow())
+    }
+
+    @Test
+    fun `bluetooth apps, bluetooth settings, music apps, and non-bank installed apps are allowed`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+
+        // Bluetooth system, companion, and Settings screens are allowed
+        assertTrue(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.bluetooth",
+                null
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.settings",
+                "com.android.settings.bluetooth.BluetoothSettings"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.settings",
+                "com.android.settings.connecteddevice.ConnectedDeviceDashboardActivity"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(
+                "com.android.settings",
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+
+        // Bluetooth and music apps are never flagged as banking/prepaid apps
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.android.bluetooth", "Bluetooth"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.bose.monet", "Bose Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.jbl.portable", "JBL Portable"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.spotify.music", "Spotify"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.apple.android.music", "Apple Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.google.android.apps.youtube.music", "YouTube Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.sec.android.app.music", "Samsung Music"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.example.soundwise", "SoundWise Equalizer"))
+        assertFalse(BankingAppCatalog.isLikelyBankOrMailApp("com.example.bluetoothscanner", "Bluetooth Scanner"))
+
+        // Independent Bluetooth Settings grace window
+        assertFalse(prefs.isInBluetoothGraceWindow())
+        prefs.grantBluetoothGraceWindow(60_000L)
+        assertTrue(prefs.isInBluetoothGraceWindow())
+        assertFalse(prefs.isInSettingsGraceWindow())
+        prefs.revokeBluetoothGraceWindow()
+        assertFalse(prefs.isInBluetoothGraceWindow())
+
+        // Installing Bluetooth, music, or any non-bank app via VaultRepository is allowed
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            repo.ensureSeeded()
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.spotify.music", "Spotify"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.anker.soundcore", "Soundcore"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.bluetoothaudio", "Bluetooth Audio Widget"))
+            assertEquals(null, repo.handleNewlyInstalledPackage("com.example.notes", "Personal Notes"))
+        } finally {
+            db.close()
+        }
     }
 }

@@ -196,6 +196,16 @@ fun VaultLockApp(
         }
     }
 
+    val openAndroidSoftwareUpdate = {
+        viewModel.grantSoftwareUpdateGraceBeforeLaunch()
+        context.startActivity(SystemPermissionsHelper.createSystemUpdateSettingsIntent(context))
+    }
+
+    val openBluetoothSettings = {
+        viewModel.grantBluetoothGraceBeforeLaunch()
+        context.startActivity(SystemPermissionsHelper.createBluetoothSettingsIntent())
+    }
+
     if (!uiState.config.isPinConfigured) {
         OnboardingSetupScreen(
             onSetupComplete = { pin, includeCoreBanks, enableWebBlocker ->
@@ -382,6 +392,8 @@ fun VaultLockApp(
                             SecurityCenterScreen(
                                 uiState = uiState,
                                 onActivateDeviceAdmin = activateDeviceAdmin,
+                                onOpenAndroidUpdate = openAndroidSoftwareUpdate,
+                                onOpenBluetoothSettings = openBluetoothSettings,
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
                                 }

@@ -154,7 +154,13 @@ class VaultRepository(
     ): Int = withContext(Dispatchers.IO) {
         val existing = dao.getActiveBlockedPackageNames().toSet()
         val discovered = installedLaunchers
-            .filter { BankingAppCatalog.isLikelyBankOrMailApp(it.packageName, it.displayName) }
+            .filter {
+                BankingAppCatalog.isLikelyBankOrMailApp(
+                    packageName = it.packageName,
+                    displayName = it.displayName,
+                    isNonBankCategory = it.isNonBankCategory
+                )
+            }
             .filter { dao.getBlockedApp(it.packageName) == null }
             .map { app ->
                 val category = BankingAppCatalog.inferCategory(app.packageName, app.displayName)
@@ -180,9 +186,9 @@ class VaultRepository(
     }
 
     /**
-     * Triggered in real time when Android broadcasts ACTION_PACKAGE_ADDED / PACKAGE_REPLACED.
-     * Detects Chime, Yahoo Mail, or banking apps on install and immediately locks them into Room
-     * + writes an EVENT_INSTALL_BLOCKED audit log entry.
+     * Triggered in real time when Android broadcasts ACTION_PACKAGE_ADDED.
+     * Allows non-bank apps (social media, games, video, research utilities) freely, while
+     * immediately detecting, locking, and requesting uninstall for Chime, Yahoo Mail, or banking/prepaid apps.
      */
     suspend fun handleNewlyInstalledPackage(
         packageName: String,
@@ -193,30 +199,36 @@ class VaultRepository(
         val catalogMatch = BankingAppCatalog.getCatalogMatch(packageName)
         val existing = dao.getBlockedApp(packageName)
 
-        val displayName = resolvedLabel?.takeIf { it.isNotBlank() }
-            ?: run {
-                try {
-                    val pm = context.packageManager
-                    val appInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                        pm.getApplicationInfo(
-                            packageName,
-                            android.content.pm.PackageManager.ApplicationInfoFlags.of(0)
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        pm.getApplicationInfo(packageName, 0)
-                    }
-                    pm.getApplicationLabel(appInfo).toString().takeIf { it.isNotBlank() }
-                } catch (_: Exception) {
-                    null
-                }
+        var isNonBankCategory = false
+        val pmLabel = try {
+            val pm = context.packageManager
+            val appInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(
+                    packageName,
+                    android.content.pm.PackageManager.ApplicationInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(packageName, 0)
             }
+            isNonBankCategory = DeviceAppScanner.isNonBankSystemCategory(appInfo)
+            pm.getApplicationLabel(appInfo).toString().takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+
+        val displayName = resolvedLabel?.takeIf { it.isNotBlank() }
+            ?: pmLabel
             ?: existing?.displayName
             ?: catalogMatch?.displayName
             ?: packageName
 
         val isRestrictedInstall = catalogMatch != null ||
-            BankingAppCatalog.isLikelyBankOrMailApp(packageName, displayName) ||
+            BankingAppCatalog.isLikelyBankOrMailApp(
+                packageName = packageName,
+                displayName = displayName,
+                isNonBankCategory = isNonBankCategory
+            ) ||
             (existing?.isBlocked == true)
 
         if (!isRestrictedInstall) return@withContext null
@@ -302,6 +314,7 @@ class VaultRepository(
         const val EVENT_SAVINGS_LOGGED = "SAVINGS_LOGGED"
         const val EVENT_LOCK_STARTED = "LOCK_STARTED"
         const val EVENT_ONE_TIME_PIN_USED = "ONE_TIME_PIN_USED"
+        const val EVENT_SYSTEM_UPDATE_ALLOWED = "SYSTEM_UPDATE_ALLOWED"
 
         @Volatile
         private var INSTANCE: VaultRepository? = null

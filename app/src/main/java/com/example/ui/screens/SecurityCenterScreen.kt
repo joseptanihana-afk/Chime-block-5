@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.InstallMobile
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.PublicOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsApplications
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +62,8 @@ import java.util.Locale
 fun SecurityCenterScreen(
     uiState: VaultUiState,
     onActivateDeviceAdmin: () -> Unit,
+    onOpenAndroidUpdate: () -> Unit,
+    onOpenBluetoothSettings: () -> Unit,
     onRequestAdminAction: (PendingAdminAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -187,7 +191,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.GppGood,
                         title = "Anti-Tamper Settings Shield",
-                        subtitle = "Blocks Android Settings & Package Installer during the 2-year lock to prevent bypass.",
+                        subtitle = "Blocks tamper Settings screens (App Info, Reset, Device Admin) while allowing Android Software Updates & Bluetooth Settings.",
                         checked = config.isTamperGuardEnabled,
                         testTag = "switch_tamper_guard",
                         onToggle = {
@@ -199,8 +203,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.InstallMobile,
-                        title = "Block Installing Chime / Yahoo / Banks",
-                        subtitle = "Blocks Play Store, Galaxy Store & APK installers and detects + locks new Chime, Yahoo Mail, or bank installs.",
+                        title = "Auto-Block Newly Installed Bank Apps",
+                        subtitle = "Allows Bluetooth, music, social, games & any non-bank installs while auto-locking newly installed bank, prepaid & Yahoo Mail apps.",
                         checked = config.isInstallBlockerEnabled,
                         testTag = "switch_install_blocker",
                         onToggle = {
@@ -213,7 +217,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
                         title = "Block Online Banking & Prepaid Banks in Browsers",
-                        subtitle = "Filters banking institutions, online banking portals (.bank, Chase, BofA, Wells Fargo) & prepaid bank sites (Netspend, Green Dot, GO2bank, Bluebird, Chime) in all browsers.",
+                        subtitle = "Filters banking institutions, online banking & prepaid bank sites (Netspend, Green Dot, GO2bank, Bluebird, Chime) while allowing video & research in all browsers.",
                         checked = config.isOnlineBankingWebBlockerEnabled,
                         testTag = "switch_online_banking_web_blocker",
                         onToggle = {
@@ -225,8 +229,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
-                        title = "Block AI Studio in Any Browser",
-                        subtitle = "Filters aistudio.google.com via on-device VPN DNS firewall across Chrome, Samsung Internet, Firefox & all browsers.",
+                        title = "Block AI Studio Domain Only (Optional)",
+                        subtitle = "Optional DNS filter for aistudio.google.com across browsers; off by default so research sites stay open.",
                         checked = config.isAiStudioWebBlockerEnabled,
                         testTag = "switch_ai_studio_web_blocker",
                         onToggle = {
@@ -402,6 +406,44 @@ fun SecurityCenterScreen(
                             "Authorize 45s Settings Window (1-Time PIN)",
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenAndroidUpdate,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_android_update_button"),
+                        border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            tint = EmeraldShield,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Check Android Software Update", color = EmeraldShield)
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenBluetoothSettings,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_bluetooth_settings_button"),
+                        border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bluetooth,
+                            contentDescription = null,
+                            tint = EmeraldShield,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Open Bluetooth Settings", color = EmeraldShield)
                     }
 
                     OutlinedButton(

@@ -125,6 +125,31 @@ object SystemPermissionsHelper {
         }
     }
 
+    fun createSystemUpdateSettingsIntent(context: Context): Intent {
+        val pm = context.packageManager
+        val systemUpdateIntent = Intent("android.settings.SYSTEM_UPDATE_SETTINGS").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (systemUpdateIntent.resolveActivity(pm) != null) {
+            return systemUpdateIntent
+        }
+        val deviceInfoIntent = Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (deviceInfoIntent.resolveActivity(pm) != null) {
+            return deviceInfoIntent
+        }
+        return Intent(Settings.ACTION_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun createBluetoothSettingsIntent(): Intent {
+        return Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
     fun hasVpnPermission(context: Context): Boolean {
         return try {
             VpnService.prepare(context) == null

@@ -12,13 +12,13 @@ data class VaultSecurityConfig(
     val isProtectionActive: Boolean = false,
     val isTamperGuardEnabled: Boolean = true,
     val isInstallBlockerEnabled: Boolean = true,
-    val isAiStudioWebBlockerEnabled: Boolean = true,
+    val isAiStudioWebBlockerEnabled: Boolean = false,
     val isOnlineBankingWebBlockerEnabled: Boolean = true,
     val autoRelockEveryTwoYears: Boolean = true,
     val lockCycleNumber: Int = 1,
     val lockStartMillis: Long = 0L,
     val lockEndMillis: Long = 0L,
-    val savingsGoalCents: Long = 1_200_000L, // $12,000 default 2-year goal ($500/mo)
+    val savingsGoalCents: Long = 0L,
     val failedPinAttempts: Int = 0,
     val lockoutUntilMillis: Long = 0L,
     val settingsGraceUntilMillis: Long = 0L,
@@ -138,7 +138,7 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
             .putBoolean(KEY_INSTALL_BLOCKER, true)
-            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
+            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putBoolean(KEY_AUTO_RELOCK_2Y, true)
             .putInt(KEY_LOCK_CYCLE_NUMBER, 1)
@@ -173,7 +173,7 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
             .putBoolean(KEY_INSTALL_BLOCKER, true)
-            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
+            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
             .apply()
@@ -197,7 +197,7 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
             .putBoolean(KEY_INSTALL_BLOCKER, true)
-            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true)
+            .putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false)
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putInt(KEY_FAILED_ATTEMPTS, 0)
             .putLong(KEY_LOCKOUT_UNTIL, 0L)
@@ -268,6 +268,38 @@ class SecurityPrefs(context: Context) {
         return prefs.getLong(KEY_SETTINGS_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
 
+    fun grantSoftwareUpdateGraceWindow(durationMillis: Long = 180_000L) {
+        prefs.edit()
+            .putLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
+            .apply()
+    }
+
+    fun revokeSoftwareUpdateGraceWindow() {
+        prefs.edit()
+            .putLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, 0L)
+            .apply()
+    }
+
+    fun isInSoftwareUpdateGraceWindow(): Boolean {
+        return prefs.getLong(KEY_SOFTWARE_UPDATE_GRACE_UNTIL, 0L) > System.currentTimeMillis()
+    }
+
+    fun grantBluetoothGraceWindow(durationMillis: Long = 180_000L) {
+        prefs.edit()
+            .putLong(KEY_BLUETOOTH_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
+            .apply()
+    }
+
+    fun revokeBluetoothGraceWindow() {
+        prefs.edit()
+            .putLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L)
+            .apply()
+    }
+
+    fun isInBluetoothGraceWindow(): Boolean {
+        return prefs.getLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L) > System.currentTimeMillis()
+    }
+
     fun grantTempAppOverride(packageName: String, durationMillis: Long = 90_000L) {
         prefs.edit()
             .putString(KEY_TEMP_OVERRIDE_PKG, packageName)
@@ -298,7 +330,7 @@ class SecurityPrefs(context: Context) {
             isProtectionActive = prefs.getBoolean(KEY_PROTECTION_ACTIVE, false),
             isTamperGuardEnabled = prefs.getBoolean(KEY_TAMPER_GUARD, true),
             isInstallBlockerEnabled = prefs.getBoolean(KEY_INSTALL_BLOCKER, true),
-            isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true),
+            isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false),
             isOnlineBankingWebBlockerEnabled = prefs.getBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true),
             autoRelockEveryTwoYears = prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true),
             lockCycleNumber = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1),
@@ -329,6 +361,8 @@ class SecurityPrefs(context: Context) {
         private const val KEY_FAILED_ATTEMPTS = "failed_pin_attempts"
         private const val KEY_LOCKOUT_UNTIL = "lockout_until_millis"
         private const val KEY_SETTINGS_GRACE_UNTIL = "settings_grace_until_millis"
+        private const val KEY_SOFTWARE_UPDATE_GRACE_UNTIL = "software_update_grace_until_millis"
+        private const val KEY_BLUETOOTH_GRACE_UNTIL = "bluetooth_grace_until_millis"
         private const val KEY_TEMP_OVERRIDE_PKG = "temp_override_pkg"
         private const val KEY_TEMP_OVERRIDE_UNTIL = "temp_override_until"
         private const val KEY_ONE_TIME_PIN_USED_AT = "one_time_pin_used_at_millis"

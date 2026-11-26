@@ -134,9 +134,9 @@ fun BlockedAppsScreen(
                         )
                         Text(
                             text = if (isEnforcementReady) {
-                                "Usage Access & Overlay Shield are active. Any banking institution, online banking app, prepaid bank (Netspend, Green Dot, GO2bank, Bluebird, Chime), Yahoo Mail, or app installer is blocked in real time."
+                                "Usage Access & Overlay Shield are active. Any banking institution, online banking app, prepaid bank (Netspend, Green Dot, GO2bank, Bluebird, Chime), or Yahoo Mail is blocked in real time—while social, games, non-bank installs & browser research stay open."
                             } else {
-                                "VaultLock requires Android Usage Access and Display Over Other Apps to intercept banking institutions, online banking, prepaid banks, Yahoo Mail, and app installers."
+                                "VaultLock requires Android Usage Access and Display Over Other Apps to intercept banking institutions, online banking, prepaid banks & Yahoo Mail while leaving non-bank apps and browsers open."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -146,6 +146,50 @@ object DnsPacketFilter {
         "moneylion"
     )
 
+    private val researchAndVideoSafeDomains: Set<String> = setOf(
+        "google.com",
+        "youtube.com",
+        "youtu.be",
+        "ytimg.com",
+        "youtube-nocookie.com",
+        "googlevideo.com",
+        "wikipedia.org",
+        "wikimedia.org",
+        "github.com",
+        "stackoverflow.com",
+        "reddit.com",
+        "vimeo.com",
+        "dailymotion.com",
+        "twitch.tv",
+        "khanacademy.org",
+        "coursera.org",
+        "arxiv.org",
+        "bing.com",
+        "duckduckgo.com",
+        "nih.gov",
+        "britannica.com",
+        "archive.org",
+        "mozilla.org",
+        "android.com",
+        "microsoft.com",
+        "apple.com",
+        "medium.com",
+        "substack.com",
+        "quora.com",
+        "w3schools.com",
+        "openai.com",
+        "chatgpt.com",
+        "claude.ai",
+        "anthropic.com",
+        "perplexity.ai",
+        "reuters.com",
+        "apnews.com",
+        "bbc.com",
+        "npr.org",
+        "search.yahoo.com",
+        "www.yahoo.com"
+    )
+
     private val dohBootstrapDomains: Set<String> = setOf(
         "dns.google",
         "dns.google.com",
@@ -175,12 +219,18 @@ object DnsPacketFilter {
     fun isOnlineBankingOrPrepaidDomain(domain: String): Boolean {
         val clean = normalizeDomain(domain)
         if (clean.isEmpty()) return false
+        if (researchAndVideoSafeDomains.any { safe -> clean == safe || clean.endsWith(".$safe") }) {
+            return false
+        }
         if (clean.endsWith(".bank") || clean.endsWith(".creditunion")) return true
         if (onlineBankingAndPrepaidDomains.any { target ->
                 clean == target || clean.endsWith(".$target")
             }
         ) {
             return true
+        }
+        if (clean.endsWith(".edu") || clean.endsWith(".gov") || clean.endsWith(".ac.uk")) {
+            return false
         }
         return bankingDomainKeywords.any { keyword -> clean.contains(keyword) }
     }

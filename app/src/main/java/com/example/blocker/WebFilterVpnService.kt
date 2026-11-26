@@ -306,8 +306,8 @@ class WebFilterVpnService : VpnService() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("VaultLock Web Firewall Active")
-            .setContentText("Blocking online banking, prepaid banks & AI Studio across all browsers.")
+            .setContentTitle("VaultLock Banking Web Firewall Active")
+            .setContentText("Blocking online banking & prepaid bank portals while allowing videos and research.")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openAppIntent)
@@ -322,7 +322,7 @@ class WebFilterVpnService : VpnService() {
                 "VaultLock Web Shield VPN",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Active DNS firewall blocking AI Studio across all browsers."
+                description = "Active DNS firewall blocking online banking and prepaid banks while keeping video and research sites open."
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -355,7 +355,7 @@ class WebFilterVpnService : VpnService() {
             "9.9.9.9", "149.112.112.112",
             "208.67.222.222", "208.67.220.220"
         )
-        private val UPSTREAM_DNS_SERVERS = listOf("8.8.8.8", "1.1.1.1")
+        private val UPSTREAM_DNS_SERVERS = listOf("8.8.8.8", "1.1.1.1", "9.9.9.9", "208.67.222.222")
 
         @Volatile
         var isRunning: Boolean = false

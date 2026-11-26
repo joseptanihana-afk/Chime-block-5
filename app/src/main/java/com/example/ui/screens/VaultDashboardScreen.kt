@@ -350,7 +350,7 @@ fun VaultDashboardScreen(
                     SystemPermissionRow(
                         icon = Icons.Default.PublicOff,
                         title = "Online Banking & Web Firewall (VPN DNS)",
-                        subtitle = "Blocks online banking, bank institutions, prepaid banks & AI Studio in Chrome and all browsers.",
+                        subtitle = "Blocks online banking, bank institutions & prepaid banks in all browsers while allowing videos and research.",
                         isGranted = sys.vpnConsentGranted,
                         actionLabel = "Enable",
                         testTag = "perm_vpn_shield_button",

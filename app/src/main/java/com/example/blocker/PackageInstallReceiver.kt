@@ -45,6 +45,7 @@ class PackageInstallReceiver : BroadcastReceiver() {
                 val repository = VaultRepository.getInstance(appContext)
                 repository.ensureSeeded()
                 val config = repository.securityPrefs.getConfig()
+                if (!config.isInstallBlockerEnabled) return@launch
                 val blockedApp = repository.handleNewlyInstalledPackage(installedPackage)
 
                 if (blockedApp != null && config.isProtectionActive) {

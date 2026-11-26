@@ -84,7 +84,7 @@ sealed interface PendingAdminAction {
             if (enabled) "Enable Anti-Tamper Guard" else "Disable Anti-Tamper Guard"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter PIN to re-enable Settings & Installer protection."
+                "Enter PIN to re-enable Android Settings protection."
             } else {
                 "Disabling Anti-Tamper Guard consumes your One-Time 2-Year PIN."
             }
@@ -93,12 +93,12 @@ sealed interface PendingAdminAction {
     data class SetInstallBlocker(val enabled: Boolean) : PendingAdminAction {
         override val consumesOneTimePin: Boolean = !enabled
         override val promptTitle: String =
-            if (enabled) "Enable App Install Blocker" else "Disable App Install Blocker"
+            if (enabled) "Enable New Bank Install Lock" else "Disable New Bank Install Lock"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter PIN to block Play Store & installers and auto-lock Chime/Yahoo/bank installs."
+                "Enter PIN to auto-lock newly installed bank, prepaid & Yahoo Mail apps (social & games remain allowed)."
             } else {
-                "Disabling App Install Blocker consumes your One-Time 2-Year PIN."
+                "Disabling automatic new bank install locking consumes your One-Time 2-Year PIN."
             }
     }
 
@@ -485,13 +485,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     repository.securityPrefs.setInstallBlockerEnabled(action.enabled)
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
-                        title = if (action.enabled) "App Install Blocker Enabled" else "App Install Blocker Disabled",
-                        detail = "Play Store, Package Installer & live Chime/Yahoo/bank install guard updated."
+                        title = if (action.enabled) "New Bank Install Auto-Lock Enabled" else "New Bank Install Auto-Lock Disabled",
+                        detail = "Live bank, prepaid & Yahoo Mail install guard updated (non-bank apps stay allowed)."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "App Install Blocker enabled — Play Store & bank installs blocked."
+                        "Auto-lock enabled for newly installed banks & prepaid apps (social & games allowed)."
                     } else {
-                        "App Install Blocker disabled (1-Time PIN consumed)."
+                        "New bank install auto-lock disabled (1-Time PIN consumed)."
                     }
                 }
 
@@ -616,6 +616,14 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (state.systemStatus.readinessCount < 5 || !state.config.isProtectionActive) {
             repository.securityPrefs.grantSettingsGraceWindow(45_000L)
         }
+    }
+
+    fun grantSoftwareUpdateGraceBeforeLaunch() {
+        repository.securityPrefs.grantSoftwareUpdateGraceWindow()
+    }
+
+    fun grantBluetoothGraceBeforeLaunch() {
+        repository.securityPrefs.grantBluetoothGraceWindow()
     }
 
     fun clearStatusBanner() {

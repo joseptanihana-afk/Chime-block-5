@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.repository.VaultRepository
 import com.example.security.SecurityPrefs
+import com.example.security.SystemPermissionsHelper
 import com.example.ui.components.PinChallengeDialog
 import com.example.ui.theme.CrimsonLock
 import com.example.ui.theme.DeepVaultNavy
@@ -94,6 +97,22 @@ class BlockedOverlayActivity : ComponentActivity() {
                     isWebShield = isWebShield,
                     repository = repository,
                     onGoHome = { navigateToDeviceHome() },
+                    onOpenAndroidUpdate = {
+                        repository.securityPrefs.grantSoftwareUpdateGraceWindow()
+                        try {
+                            startActivity(SystemPermissionsHelper.createSystemUpdateSettingsIntent(this))
+                        } catch (_: Exception) {
+                        }
+                        finish()
+                    },
+                    onOpenBluetoothSettings = {
+                        repository.securityPrefs.grantBluetoothGraceWindow()
+                        try {
+                            startActivity(SystemPermissionsHelper.createBluetoothSettingsIntent())
+                        } catch (_: Exception) {
+                        }
+                        finish()
+                    },
                     onAdminAuthorized = {
                         if (isTamperShield || isInstallGuard) {
                             repository.securityPrefs.grantSettingsGraceWindow(45_000L)
@@ -135,6 +154,8 @@ private fun BlockedShieldScreen(
     isWebShield: Boolean,
     repository: VaultRepository,
     onGoHome: () -> Unit,
+    onOpenAndroidUpdate: () -> Unit,
+    onOpenBluetoothSettings: () -> Unit,
     onAdminAuthorized: () -> Unit
 ) {
     val config = remember { repository.securityPrefs.getConfig() }
@@ -224,17 +245,15 @@ private fun BlockedShieldScreen(
                 Text(
                     text = when {
                         isWebShield && blockedAppName.contains("AI Studio", ignoreCase = true) ->
-                            "Google AI Studio (aistudio.google.com) is blocked across Chrome and all device browsers. Keep VaultLock Web Shield VPN active to browse safely."
+                            "Google AI Studio (aistudio.google.com) is blocked by your optional web filter. Video and general research websites stay accessible."
                         isWebShield ->
-                            "Online banking, banking institutions, and prepaid bank websites are blocked across Chrome and all device browsers during your 2-year lock."
-                        isInstallGuard && isTamperShield ->
-                            "Package Installers & Android Settings are locked during your 2-year commitment to stop bypass or installing Chime, prepaid banks, Yahoo Mail, or banking apps."
+                            "Online banking, banking institutions, and prepaid bank websites are blocked across all device browsers during your 2-year lock. Video and research browsing remain open."
                         isInstallGuard ->
-                            "VaultLock blocks app stores and newly detected Chime, prepaid banks, Yahoo Mail, and banking institution installations during your 2-year lock."
+                            "VaultLock detected a restricted bank, prepaid bank, or Yahoo Mail installation and locked it during your 2-year lock. Social, games, and non-bank apps remain allowed."
                         isTamperShield ->
-                            "System Settings (including Factory Reset & Master Clear) are locked during your 2-year savings commitment to prevent removal or bypass."
+                            "System Settings (including Factory Reset & Master Clear) are locked during your 2-year commitment to prevent removal or bypass."
                         else ->
-                            "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 2-year savings vault is locked."
+                            "Access to this banking institution, prepaid bank, or recovery email app is blocked while your 2-year vault is locked."
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -326,6 +345,54 @@ private fun BlockedShieldScreen(
                     text = "Return to Safe Home",
                     style = MaterialTheme.typography.labelLarge
                 )
+            }
+
+            if (isTamperShield) {
+                OutlinedButton(
+                    onClick = onOpenAndroidUpdate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("overlay_open_android_update_button"),
+                    border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = EmeraldShield,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = "Open Android Software Update in Settings",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = EmeraldShield
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenBluetoothSettings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("overlay_open_bluetooth_settings_button"),
+                    border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bluetooth,
+                        contentDescription = null,
+                        tint = EmeraldShield,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = "Open Bluetooth Settings",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = EmeraldShield
+                    )
+                }
             }
 
             if (isPinUsedUp) {

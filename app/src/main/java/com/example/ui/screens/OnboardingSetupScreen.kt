@@ -240,7 +240,7 @@ fun OnboardingSetupScreen(
                                             )
                                         }
                                         Text(
-                                            text = "Filters online banking portals, .bank domains, and prepaid bank websites in Chrome and all mobile browsers.",
+                                            text = "Filters online banking portals, .bank domains & prepaid bank sites in all browsers while allowing videos and research.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

@@ -45,8 +45,10 @@ class BlockerMonitorService : Service() {
 
     private var lastHandledEventTimestamp: Long = 0L
     private var currentForegroundPkg: String? = null
+    private var currentForegroundClass: String? = null
     private var lastLaunchMillis: Long = 0L
     private var lastLoggedLaunchMillis: Long = 0L
+    private var lastLoggedUpdateMillis: Long = 0L
     private var lastBlockedLaunchPkg: String? = null
 
     override fun onCreate() {
@@ -143,7 +145,7 @@ class BlockerMonitorService : Service() {
                     WebFilterVpnService.stop(this@BlockerMonitorService)
                 }
 
-                if (scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {
+                if (config.isInstallBlockerEnabled && scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {
                     val installedApps = DeviceAppScanner.getInstalledLauncherApps(this@BlockerMonitorService)
                     repository.autoDiscoverAndLockInstalledBanksAndMail(installedApps)
                 }
@@ -158,9 +160,7 @@ class BlockerMonitorService : Service() {
 
                 if (hasUsage) {
                     checkForegroundUsageEvents(
-                        isTamperGuardEnabled = config.isTamperGuardEnabled,
-                        isInstallBlockerEnabled = config.isInstallBlockerEnabled,
-                        isAnyWebBlockerEnabled = anyWebBlockerEnabled
+                        isTamperGuardEnabled = config.isTamperGuardEnabled
                     )
                 }
 
@@ -170,9 +170,7 @@ class BlockerMonitorService : Service() {
     }
 
     private suspend fun checkForegroundUsageEvents(
-        isTamperGuardEnabled: Boolean,
-        isInstallBlockerEnabled: Boolean,
-        isAnyWebBlockerEnabled: Boolean
+        isTamperGuardEnabled: Boolean
     ) {
         val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return
@@ -208,17 +206,33 @@ class BlockerMonitorService : Service() {
 
                 if (isForegroundResume) {
                     val pkg = event.packageName
-                    val cls = event.className?.lowercase().orEmpty()
-                    val isUpdateClass = cls.contains("update") || cls.contains("fota") || cls.contains("software") || cls.contains("systemupdate")
-                    if (isUpdateClass) {
-                        currentForegroundPkg = null
-                    } else {
-                        currentForegroundPkg = pkg
-                    }
+                    val cls = event.className.orEmpty()
+                    currentForegroundPkg = pkg
+                    currentForegroundClass = cls
                     lastHandledEventTimestamp = event.timeStamp
                     sawNewEvent = true
+
+                    if (BankingAppCatalog.isTamperSensitiveSettingsClass(cls)) {
+                        repository.securityPrefs.revokeSoftwareUpdateGraceWindow()
+                        repository.securityPrefs.revokeBluetoothGraceWindow()
+                    } else if (BankingAppCatalog.isSoftwareUpdateActivity(pkg, cls)) {
+                        repository.securityPrefs.grantSoftwareUpdateGraceWindow(UPDATE_GRACE_WINDOW_MS)
+                        val nowElapsed = System.currentTimeMillis()
+                        if (nowElapsed - lastLoggedUpdateMillis >= UPDATE_LOG_DEBOUNCE_MS) {
+                            lastLoggedUpdateMillis = nowElapsed
+                            repository.logSecurityEvent(
+                                eventType = VaultRepository.EVENT_SYSTEM_UPDATE_ALLOWED,
+                                title = "Android Software Update Detected",
+                                detail = "Allowed Android update flow in ${if (pkg == "com.android.settings") "Settings" else pkg} ($cls).",
+                                packageName = pkg
+                            )
+                        }
+                    } else if (BankingAppCatalog.isBluetoothOrMediaSettingsActivity(pkg, cls)) {
+                        repository.securityPrefs.grantBluetoothGraceWindow(UPDATE_GRACE_WINDOW_MS)
+                    }
                 } else if (isForegroundPause && currentForegroundPkg == event.packageName) {
                     currentForegroundPkg = null
+                    currentForegroundClass = null
                     lastHandledEventTimestamp = event.timeStamp
                     sawNewEvent = true
                 }
@@ -241,36 +255,43 @@ class BlockerMonitorService : Service() {
         val targetPkg = currentForegroundPkg ?: return
         if (targetPkg == packageName) return
 
-        // Allow Android OS updates and Samsung OneUI software updates ("letting person update in phone")
-        val isSystemUpdate = BankingAppCatalog.systemUpdatePackages.contains(targetPkg) ||
-            targetPkg.contains("updater", ignoreCase = true) ||
-            targetPkg.contains("fota", ignoreCase = true) ||
-            targetPkg.contains("softwareupdate", ignoreCase = true)
+        val prefs = repository.securityPrefs
+        val activeClass = currentForegroundClass
+        val isTamperSensitiveClass = BankingAppCatalog.isTamperSensitiveSettingsClass(activeClass)
+        val isSystemUpdatePkg = BankingAppCatalog.isSoftwareUpdatePackage(targetPkg)
+        val isSettingsUpdateDetected = BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
+            (targetPkg == "com.android.settings" && prefs.isInSoftwareUpdateGraceWindow() && !isTamperSensitiveClass)
+        val isBluetoothOrMediaSettingsDetected =
+            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
+                (targetPkg == "com.android.settings" && prefs.isInBluetoothGraceWindow() && !isTamperSensitiveClass)
 
-        if (isSystemUpdate) {
+        // Allow Android OS updates, Google Play system updates, Bluetooth/media Settings, and Software Update screens
+        if (isSystemUpdatePkg || isSettingsUpdateDetected || isBluetoothOrMediaSettingsDetected) {
             return
         }
 
-        val prefs = repository.securityPrefs
-        val isUnlistedBankOrPrepaid = !cachedKnownPackages.contains(targetPkg) &&
-            BankingAppCatalog.isLikelyBankOrMailApp(targetPkg, targetPkg)
+        // Allow browsers, app stores, and package installers so users can freely install
+        // Bluetooth/music/social/games/non-bank apps, update any software, and research in any browser.
+        if (BankingAppCatalog.isBrowserApp(targetPkg) ||
+            BankingAppCatalog.installerAndStorePackages.contains(targetPkg)
+        ) {
+            return
+        }
+        val isUnlistedBankOrPrepaid = if (!cachedKnownPackages.contains(targetPkg) &&
+            !BankingAppCatalog.protectedSystemPackages.contains(targetPkg)
+        ) {
+            checkIfUnlistedBankOrMail(targetPkg)
+        } else {
+            false
+        }
         val isBlockedTarget = (cachedBlockedPackages.contains(targetPkg) || isUnlistedBankOrPrepaid) &&
             !prefs.isTempAppOverrideActive(targetPkg)
         val hasAdminGrace = prefs.isInSettingsGraceWindow() || prefs.isTempAppOverrideActive(targetPkg)
-        val isInstallGuardTarget = isInstallBlockerEnabled &&
-            BankingAppCatalog.installGuardPackages.contains(targetPkg) &&
-            !hasAdminGrace
         val isTamperProtectedSettings = isTamperGuardEnabled &&
             BankingAppCatalog.protectedSystemPackages.contains(targetPkg) &&
             !hasAdminGrace
-        // If web firewall is enabled (online/prepaid banking or AI Studio) but VPN DNS firewall is
-        // disconnected/ungranted, guard browsers to stop online banking bypass.
-        val isBrowserBypassGuard = isAnyWebBlockerEnabled &&
-            !WebFilterVpnService.isRunning &&
-            BankingAppCatalog.isBrowserApp(targetPkg) &&
-            !hasAdminGrace
 
-        if (!isBlockedTarget && !isInstallGuardTarget && !isTamperProtectedSettings && !isBrowserBypassGuard) return
+        if (!isBlockedTarget && !isTamperProtectedSettings) return
 
         val nowElapsed = System.currentTimeMillis()
         if (lastBlockedLaunchPkg == targetPkg && (nowElapsed - lastLaunchMillis) < RELAUNCH_DEBOUNCE_MS) {
@@ -290,34 +311,15 @@ class BlockerMonitorService : Service() {
         }
         if (shouldLogEvent) {
             lastLoggedLaunchMillis = nowElapsed
-            when {
-                isBrowserBypassGuard -> {
-                    repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_WEB_BLOCKED,
-                        title = "Browser Guarded (Banking Web Lock)",
-                        detail = "Blocked $displayName because VaultLock Online Banking & Prepaid Web Shield VPN is not running.",
-                        packageName = targetPkg
-                    )
-                }
-                isInstallGuardTarget -> {
-                    repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_INSTALL_BLOCKED,
-                        title = "Blocked App Install Source",
-                        detail = "Blocked opening $displayName to prevent installing Chime, Yahoo Mail, or banking apps.",
-                        packageName = targetPkg
-                    )
-                }
-                isTamperProtectedSettings -> {
-                    repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                        title = "Anti-Tamper Shield Triggered",
-                        detail = "Blocked unauthorized access to $displayName while 2-year lock is active.",
-                        packageName = targetPkg
-                    )
-                }
-                else -> {
-                    repository.recordBlockedAttempt(targetPkg, displayName)
-                }
+            if (isTamperProtectedSettings) {
+                repository.logSecurityEvent(
+                    eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
+                    title = "Anti-Tamper Shield Triggered",
+                    detail = "Blocked unauthorized access to $displayName while 2-year lock is active.",
+                    packageName = targetPkg
+                )
+            } else {
+                repository.recordBlockedAttempt(targetPkg, displayName)
             }
         }
 
@@ -325,9 +327,29 @@ class BlockerMonitorService : Service() {
             blockedPackage = targetPkg,
             blockedAppName = displayName,
             isTamperShield = isTamperProtectedSettings,
-            isInstallGuard = isInstallGuardTarget,
-            isWebShield = isBrowserBypassGuard
+            isInstallGuard = false,
+            isWebShield = false
         )
+    }
+
+    private fun checkIfUnlistedBankOrMail(targetPkg: String): Boolean {
+        return try {
+            val pm = packageManager
+            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(
+                    targetPkg,
+                    android.content.pm.PackageManager.ApplicationInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(targetPkg, 0)
+            }
+            val label = pm.getApplicationLabel(appInfo).toString().ifBlank { targetPkg }
+            val isNonBankCategory = DeviceAppScanner.isNonBankSystemCategory(appInfo)
+            BankingAppCatalog.isLikelyBankOrMailApp(targetPkg, label, isNonBankCategory)
+        } catch (_: Exception) {
+            BankingAppCatalog.isLikelyBankOrMailApp(targetPkg, targetPkg)
+        }
     }
 
     private fun launchBlockShield(
@@ -469,6 +491,8 @@ class BlockerMonitorService : Service() {
         private const val INSTALL_SCAN_EVERY_TICKS = 20
         private const val RELAUNCH_DEBOUNCE_MS = 750L
         private const val LOG_DEBOUNCE_MS = 4_000L
+        private const val UPDATE_LOG_DEBOUNCE_MS = 30_000L
+        private const val UPDATE_GRACE_WINDOW_MS = 180_000L
         private const val ACTION_STOP = "com.example.blocker.ACTION_STOP"
 
         @Volatile
