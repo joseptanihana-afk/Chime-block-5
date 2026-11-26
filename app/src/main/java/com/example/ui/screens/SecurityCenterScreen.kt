@@ -77,10 +77,10 @@ fun SecurityCenterScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // One-Time PIN per 2-Year Cycle Status Card
+        // Dual Separate PIN & Sealed 2-Year Lock Status Card
         item {
-            val pinConsumed = config.isOneTimePinConsumed
-            val accent = if (pinConsumed) CrimsonLock else SovereignGold
+            val isSealed = config.isUnlockForbiddenInTwoYearUnit
+            val accent = if (isSealed) EmeraldShield else SovereignGold
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -106,7 +106,7 @@ fun SecurityCenterScreen(
                                 tint = accent
                             )
                             Text(
-                                text = "One-Time PIN • Cycle #${config.lockCycleNumber}",
+                                text = "Dual Separate PINs • Cycle #${config.lockCycleNumber}",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -115,7 +115,7 @@ fun SecurityCenterScreen(
                             color = accent.copy(alpha = 0.16f)
                         ) {
                             Text(
-                                text = "${config.remainingPinUsesInCycle}/1 LEFT",
+                                text = if (isSealed) "2Y SEALED" else "COMPLETE",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -123,13 +123,10 @@ fun SecurityCenterScreen(
                         }
                     }
                     Text(
-                        text = when {
-                            config.isTwoYearTermComplete ->
-                                "Your 2-year commitment is complete. You may now initialize a new 2-year One-Time PIN."
-                            pinConsumed ->
-                                "One-Time PIN consumed on ${cycleDateFormatter.format(Date(config.oneTimePinUsedAtMillis))}. All unlock, pause, and disable controls are sealed until ${cycleDateFormatter.format(Date(config.lockEndMillis))}."
-                            else ->
-                                "Your PIN is valid for 1 single unlock/override/disable action per 2-year term (until ${cycleDateFormatter.format(Date(config.lockEndMillis))})."
+                        text = if (config.isTwoYearTermComplete) {
+                            "Your 2-year lock term is complete. You may initialize a new Vault Master PIN and Separate In-App PIN."
+                        } else {
+                            "Separate In-App PIN is distinct from your Vault Master PIN. Unlocking apps, making VaultLock APK inactive, and uninstalling VaultLock are strictly blocked until ${cycleDateFormatter.format(Date(config.lockEndMillis))}."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -160,11 +157,11 @@ fun SecurityCenterScreen(
                         )
                         Column {
                             Text(
-                                text = "Administrator Security Controls",
+                                text = "Sealed Security Controls",
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "Disabling or pausing protection consumes your 1-Time 2-Year PIN.",
+                                text = "Requires Separate In-App PIN; disabling, inactivity & uninstalling stay blocked per 2 years.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -317,7 +314,11 @@ fun SecurityCenterScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Deactivate Uninstall Protection (1-Time PIN)",
+                                text = if (config.isUnlockForbiddenInTwoYearUnit) {
+                                    "Uninstall Blocked Until 2-Year Term Ends"
+                                } else {
+                                    "Deactivate Uninstall Protection"
+                                },
                                 color = CrimsonLock,
                                 style = MaterialTheme.typography.labelLarge
                             )
@@ -379,31 +380,10 @@ fun SecurityCenterScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (config.isTwoYearTermComplete) {
-                                "Issue Next 2-Year One-Time PIN"
+                                "Issue Next 2-Year Master & Separate PINs"
                             } else {
-                                "PIN Locked Until 2-Year Cycle Ends"
+                                "PINs Locked Until 2-Year Cycle Ends"
                             },
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = { onRequestAdminAction(PendingAdminAction.UnlockSettingsGraceWindow) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("unlock_settings_window_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SettingsApplications,
-                            contentDescription = null,
-                            tint = EmeraldShield,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            "Authorize 45s Settings Window (1-Time PIN)",
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }

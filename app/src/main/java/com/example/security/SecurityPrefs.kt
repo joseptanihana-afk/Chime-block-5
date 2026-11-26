@@ -9,6 +9,7 @@ import java.util.Calendar
 
 data class VaultSecurityConfig(
     val isPinConfigured: Boolean = false,
+    val isSeparateAppPinConfigured: Boolean = false,
     val isProtectionActive: Boolean = false,
     val isTamperGuardEnabled: Boolean = true,
     val isInstallBlockerEnabled: Boolean = true,
@@ -24,23 +25,34 @@ data class VaultSecurityConfig(
     val settingsGraceUntilMillis: Long = 0L,
     val oneTimePinUsedAtMillis: Long = 0L
 ) {
+    val isDualPinConfigured: Boolean
+        get() = isPinConfigured && isSeparateAppPinConfigured
+
     val hasActiveTwoYearLock: Boolean
         get() = lockStartMillis > 0L && lockEndMillis > System.currentTimeMillis()
 
     val isTwoYearTermComplete: Boolean
         get() = lockEndMillis > 0L && System.currentTimeMillis() >= lockEndMillis
 
+    /**
+     * During an active 2-year lock unit, unlocking blocked apps, deactivating
+     * VaultLock APK protection, or uninstalling VaultLock is strictly forbidden.
+     */
+    val isUnlockForbiddenInTwoYearUnit: Boolean
+        get() = isPinConfigured && !isTwoYearTermComplete
+
     val isOneTimePinConsumed: Boolean
-        get() = oneTimePinUsedAtMillis > 0L && lockStartMillis > 0L &&
-            oneTimePinUsedAtMillis >= lockStartMillis && !isTwoYearTermComplete
+        get() = isUnlockForbiddenInTwoYearUnit ||
+            (oneTimePinUsedAtMillis > 0L && lockStartMillis > 0L &&
+                oneTimePinUsedAtMillis >= lockStartMillis && !isTwoYearTermComplete)
 
     val remainingPinUsesInCycle: Int
-        get() = if (isPinConfigured && !isOneTimePinConsumed) 1 else 0
+        get() = if (isTwoYearTermComplete) 1 else 0
 }
 
 /**
- * Persists salted PBKDF2 One-Time PIN credentials (1 use per 2-year cycle),
- * recurring 2-year self-lock timestamps, anti-tamper flags, and brute-force lockout timers.
+ * Persists two distinct salted PBKDF2 PINs (Vault Master Lock PIN + Separate In-App PIN),
+ * recurring 2-year self-lock timestamps, anti-inactivity/anti-uninstall guards, and lockout timers.
  */
 class SecurityPrefs(context: Context) {
 
@@ -57,6 +69,25 @@ class SecurityPrefs(context: Context) {
             !prefs.getString(KEY_PIN_SALT, null).isNullOrBlank()
     }
 
+    fun isSeparateAppPinConfigured(): Boolean {
+        return !prefs.getString(KEY_APP_PIN_HASH, null).isNullOrBlank() &&
+            !prefs.getString(KEY_APP_PIN_SALT, null).isNullOrBlank()
+    }
+
+    fun isSameAsMasterPin(candidatePin: String): Boolean {
+        val masterHash = prefs.getString(KEY_PIN_HASH, null).orEmpty()
+        val masterSalt = prefs.getString(KEY_PIN_SALT, null).orEmpty()
+        if (masterHash.isBlank() || masterSalt.isBlank()) return false
+        return PinHasher.verifyPin(candidatePin, masterHash, masterSalt)
+    }
+
+    fun isSameAsSeparateAppPin(candidatePin: String): Boolean {
+        val appHash = prefs.getString(KEY_APP_PIN_HASH, null).orEmpty()
+        val appSalt = prefs.getString(KEY_APP_PIN_SALT, null).orEmpty()
+        if (appHash.isBlank() || appSalt.isBlank()) return false
+        return PinHasher.verifyPin(candidatePin, appHash, appSalt)
+    }
+
     fun setAdminPin(pin: String) {
         val hashed = PinHasher.hashPin(pin)
         prefs.edit()
@@ -69,19 +100,55 @@ class SecurityPrefs(context: Context) {
         emitUpdate()
     }
 
+    /**
+     * Stores both the Vault Master PIN and a strictly separate In-App PIN.
+     * Returns false if both PINs are identical.
+     */
+    fun setDualPins(vaultMasterPin: String, separateAppPin: String): Boolean {
+        if (vaultMasterPin == separateAppPin) return false
+        val masterHashed = PinHasher.hashPin(vaultMasterPin)
+        val appHashed = PinHasher.hashPin(separateAppPin)
+        prefs.edit()
+            .putString(KEY_PIN_HASH, masterHashed.hashBase64)
+            .putString(KEY_PIN_SALT, masterHashed.saltBase64)
+            .putString(KEY_APP_PIN_HASH, appHashed.hashBase64)
+            .putString(KEY_APP_PIN_SALT, appHashed.saltBase64)
+            .putInt(KEY_FAILED_ATTEMPTS, 0)
+            .putLong(KEY_LOCKOUT_UNTIL, 0L)
+            .putInt(KEY_APP_FAILED_ATTEMPTS, 0)
+            .putLong(KEY_APP_LOCKOUT_UNTIL, 0L)
+            .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
+            .apply()
+        emitUpdate()
+        return true
+    }
+
+    /**
+     * Configures the Separate In-App PIN for existing installs, rejecting any PIN
+     * that matches the Vault Master PIN.
+     */
+    fun setSeparateAppPin(separateAppPin: String): Boolean {
+        if (isSameAsMasterPin(separateAppPin)) return false
+        val appHashed = PinHasher.hashPin(separateAppPin)
+        prefs.edit()
+            .putString(KEY_APP_PIN_HASH, appHashed.hashBase64)
+            .putString(KEY_APP_PIN_SALT, appHashed.saltBase64)
+            .putInt(KEY_APP_FAILED_ATTEMPTS, 0)
+            .putLong(KEY_APP_LOCKOUT_UNTIL, 0L)
+            .apply()
+        emitUpdate()
+        return true
+    }
+
     sealed interface PinCheckResult {
         data object Success : PinCheckResult
         data object OneTimePinAlreadyConsumed : PinCheckResult
+        data object SamePinRejected : PinCheckResult
         data class Invalid(val remainingBeforeLockout: Int) : PinCheckResult
         data class LockedOut(val remainingSeconds: Long) : PinCheckResult
     }
 
     fun verifyAdminPin(pin: String, consumeOneTimePin: Boolean = false): PinCheckResult {
-        val config = readConfig()
-        if (config.isOneTimePinConsumed) {
-            return PinCheckResult.OneTimePinAlreadyConsumed
-        }
-
         val now = System.currentTimeMillis()
         val lockoutUntil = prefs.getLong(KEY_LOCKOUT_UNTIL, 0L)
         if (lockoutUntil > now) {
@@ -123,8 +190,61 @@ class SecurityPrefs(context: Context) {
         }
     }
 
+    /**
+     * Verifies the Separate In-App PIN required inside VaultLock screens.
+     * Rejects attempts using the Vault Master PIN so the two PINs remain strictly separate.
+     */
+    fun verifySeparateAppPin(pin: String): PinCheckResult {
+        val now = System.currentTimeMillis()
+        val lockoutUntil = prefs.getLong(KEY_APP_LOCKOUT_UNTIL, 0L)
+        if (lockoutUntil > now) {
+            val seconds = ((lockoutUntil - now) / 1000L).coerceAtLeast(1L)
+            return PinCheckResult.LockedOut(seconds)
+        }
+
+        if (isSameAsMasterPin(pin)) {
+            return recordFailedSeparateAppAttempt(now, samePinAsMaster = true)
+        }
+
+        val expectedHash = prefs.getString(KEY_APP_PIN_HASH, null).orEmpty()
+        val expectedSalt = prefs.getString(KEY_APP_PIN_SALT, null).orEmpty()
+        if (expectedHash.isNotBlank() && expectedSalt.isNotBlank() &&
+            PinHasher.verifyPin(pin, expectedHash, expectedSalt)
+        ) {
+            prefs.edit()
+                .putInt(KEY_APP_FAILED_ATTEMPTS, 0)
+                .putLong(KEY_APP_LOCKOUT_UNTIL, 0L)
+                .apply()
+            emitUpdate()
+            return PinCheckResult.Success
+        }
+
+        return recordFailedSeparateAppAttempt(now, samePinAsMaster = false)
+    }
+
+    private fun recordFailedSeparateAppAttempt(now: Long, samePinAsMaster: Boolean): PinCheckResult {
+        val newAttempts = prefs.getInt(KEY_APP_FAILED_ATTEMPTS, 0) + 1
+        var newLockout = 0L
+        if (newAttempts >= MAX_ATTEMPTS_BEFORE_COOLDOWN) {
+            val tier = (newAttempts - MAX_ATTEMPTS_BEFORE_COOLDOWN).coerceAtMost(4)
+            val cooldownMs = 30_000L shl tier
+            newLockout = now + cooldownMs
+        }
+        prefs.edit()
+            .putInt(KEY_APP_FAILED_ATTEMPTS, newAttempts)
+            .putLong(KEY_APP_LOCKOUT_UNTIL, newLockout)
+            .apply()
+        emitUpdate()
+
+        return when {
+            newLockout > now -> PinCheckResult.LockedOut((newLockout - now) / 1000L)
+            samePinAsMaster -> PinCheckResult.SamePinRejected
+            else -> PinCheckResult.Invalid((MAX_ATTEMPTS_BEFORE_COOLDOWN - newAttempts).coerceAtLeast(0))
+        }
+    }
+
     fun startTwoYearCommitment(
-        savingsGoalCents: Long,
+        savingsGoalCents: Long = 0L,
         startTimeMillis: Long = System.currentTimeMillis()
     ) {
         val cal = Calendar.getInstance().apply {
@@ -134,7 +254,7 @@ class SecurityPrefs(context: Context) {
         prefs.edit()
             .putLong(KEY_LOCK_START, startTimeMillis)
             .putLong(KEY_LOCK_END, cal.timeInMillis)
-            .putLong(KEY_SAVINGS_GOAL_CENTS, savingsGoalCents.coerceAtLeast(100L))
+            .putLong(KEY_SAVINGS_GOAL_CENTS, savingsGoalCents.coerceAtLeast(0L))
             .putBoolean(KEY_PROTECTION_ACTIVE, true)
             .putBoolean(KEY_TAMPER_GUARD, true)
             .putBoolean(KEY_INSTALL_BLOCKER, true)
@@ -181,16 +301,24 @@ class SecurityPrefs(context: Context) {
         return cycleNum
     }
 
-    fun startNextTwoYearPinCycle(newPin: String, startTimeMillis: Long = System.currentTimeMillis()) {
-        val hashed = PinHasher.hashPin(newPin)
+    fun startNextTwoYearPinCycle(
+        newMasterPin: String,
+        newSeparateAppPin: String,
+        startTimeMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (newMasterPin == newSeparateAppPin) return false
+        val masterHashed = PinHasher.hashPin(newMasterPin)
+        val appHashed = PinHasher.hashPin(newSeparateAppPin)
         val currentCycle = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1)
         val cal = Calendar.getInstance().apply {
             timeInMillis = startTimeMillis
             add(Calendar.YEAR, 2)
         }
         prefs.edit()
-            .putString(KEY_PIN_HASH, hashed.hashBase64)
-            .putString(KEY_PIN_SALT, hashed.saltBase64)
+            .putString(KEY_PIN_HASH, masterHashed.hashBase64)
+            .putString(KEY_PIN_SALT, masterHashed.saltBase64)
+            .putString(KEY_APP_PIN_HASH, appHashed.hashBase64)
+            .putString(KEY_APP_PIN_SALT, appHashed.saltBase64)
             .putLong(KEY_LOCK_START, startTimeMillis)
             .putLong(KEY_LOCK_END, cal.timeInMillis)
             .putInt(KEY_LOCK_CYCLE_NUMBER, currentCycle + 1)
@@ -201,46 +329,76 @@ class SecurityPrefs(context: Context) {
             .putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true)
             .putInt(KEY_FAILED_ATTEMPTS, 0)
             .putLong(KEY_LOCKOUT_UNTIL, 0L)
+            .putInt(KEY_APP_FAILED_ATTEMPTS, 0)
+            .putLong(KEY_APP_LOCKOUT_UNTIL, 0L)
             .putLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
             .apply()
         emitUpdate()
+        return true
     }
 
     fun updateSavingsGoalCents(goalCents: Long) {
         prefs.edit()
-            .putLong(KEY_SAVINGS_GOAL_CENTS, goalCents.coerceAtLeast(100L))
+            .putLong(KEY_SAVINGS_GOAL_CENTS, goalCents.coerceAtLeast(0L))
             .apply()
         emitUpdate()
     }
 
-    fun setProtectionActive(active: Boolean) {
+    /**
+     * Prevents making the VaultLock APK inactive while a 2-year lock term is active.
+     */
+    fun setProtectionActive(active: Boolean): Boolean {
+        if (!active && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit().putBoolean(KEY_PROTECTION_ACTIVE, active).apply()
         emitUpdate()
+        return true
     }
 
-    fun setTamperGuardEnabled(enabled: Boolean) {
+    fun setTamperGuardEnabled(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit().putBoolean(KEY_TAMPER_GUARD, enabled).apply()
         emitUpdate()
+        return true
     }
 
-    fun setInstallBlockerEnabled(enabled: Boolean) {
+    fun setInstallBlockerEnabled(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit().putBoolean(KEY_INSTALL_BLOCKER, enabled).apply()
         emitUpdate()
+        return true
     }
 
-    fun setAiStudioWebBlockerEnabled(enabled: Boolean) {
+    fun setAiStudioWebBlockerEnabled(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit().putBoolean(KEY_AI_STUDIO_WEB_BLOCKER, enabled).apply()
         emitUpdate()
+        return true
     }
 
-    fun setOnlineBankingWebBlockerEnabled(enabled: Boolean) {
+    fun setOnlineBankingWebBlockerEnabled(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit().putBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, enabled).apply()
         emitUpdate()
+        return true
     }
 
-    fun setAutoRelockEveryTwoYears(enabled: Boolean) {
+    fun setAutoRelockEveryTwoYears(enabled: Boolean): Boolean {
+        if (!enabled && readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit().putBoolean(KEY_AUTO_RELOCK_2Y, enabled).apply()
         emitUpdate()
+        return true
     }
 
     fun extendLockByTwoYears() {
@@ -257,11 +415,22 @@ class SecurityPrefs(context: Context) {
         emitUpdate()
     }
 
-    fun grantSettingsGraceWindow(durationMillis: Long = 45_000L) {
+    /**
+     * Settings grace window is ONLY allowed during initial OS permission onboarding
+     * (before all 4 core layers are active) or after the 2-year lock completes.
+     * It is forbidden once an active 2-year lock has all protections armed so Settings
+     * uninstaller / App Info / Force Stop cannot be opened.
+     */
+    fun grantSettingsGraceWindow(durationMillis: Long = 45_000L, forceOnboardingSetup: Boolean = false): Boolean {
+        val config = readConfig()
+        if (config.hasActiveTwoYearLock && !forceOnboardingSetup) {
+            return false
+        }
         prefs.edit()
             .putLong(KEY_SETTINGS_GRACE_UNTIL, System.currentTimeMillis() + durationMillis)
             .apply()
         emitUpdate()
+        return true
     }
 
     fun isInSettingsGraceWindow(): Boolean {
@@ -300,14 +469,22 @@ class SecurityPrefs(context: Context) {
         return prefs.getLong(KEY_BLUETOOTH_GRACE_UNTIL, 0L) > System.currentTimeMillis()
     }
 
-    fun grantTempAppOverride(packageName: String, durationMillis: Long = 90_000L) {
+    /**
+     * Temporary app overrides are strictly blocked during the 2-year lock unit.
+     */
+    fun grantTempAppOverride(packageName: String, durationMillis: Long = 90_000L): Boolean {
+        if (readConfig().hasActiveTwoYearLock) {
+            return false
+        }
         prefs.edit()
             .putString(KEY_TEMP_OVERRIDE_PKG, packageName)
             .putLong(KEY_TEMP_OVERRIDE_UNTIL, System.currentTimeMillis() + durationMillis)
             .apply()
+        return true
     }
 
     fun isTempAppOverrideActive(packageName: String): Boolean {
+        if (readConfig().hasActiveTwoYearLock) return false
         val savedPkg = prefs.getString(KEY_TEMP_OVERRIDE_PKG, null) ?: return false
         val until = prefs.getLong(KEY_TEMP_OVERRIDE_UNTIL, 0L)
         return savedPkg == packageName && until > System.currentTimeMillis()
@@ -327,16 +504,17 @@ class SecurityPrefs(context: Context) {
     private fun readConfig(): VaultSecurityConfig {
         return VaultSecurityConfig(
             isPinConfigured = isPinConfigured(),
+            isSeparateAppPinConfigured = isSeparateAppPinConfigured(),
             isProtectionActive = prefs.getBoolean(KEY_PROTECTION_ACTIVE, false),
             isTamperGuardEnabled = prefs.getBoolean(KEY_TAMPER_GUARD, true),
             isInstallBlockerEnabled = prefs.getBoolean(KEY_INSTALL_BLOCKER, true),
-            isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, false),
+            isAiStudioWebBlockerEnabled = prefs.getBoolean(KEY_AI_STUDIO_WEB_BLOCKER, true),
             isOnlineBankingWebBlockerEnabled = prefs.getBoolean(KEY_ONLINE_BANKING_WEB_BLOCKER, true),
             autoRelockEveryTwoYears = prefs.getBoolean(KEY_AUTO_RELOCK_2Y, true),
             lockCycleNumber = prefs.getInt(KEY_LOCK_CYCLE_NUMBER, 1),
             lockStartMillis = prefs.getLong(KEY_LOCK_START, 0L),
             lockEndMillis = prefs.getLong(KEY_LOCK_END, 0L),
-            savingsGoalCents = prefs.getLong(KEY_SAVINGS_GOAL_CENTS, 1_200_000L),
+            savingsGoalCents = prefs.getLong(KEY_SAVINGS_GOAL_CENTS, 0L),
             failedPinAttempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0),
             lockoutUntilMillis = prefs.getLong(KEY_LOCKOUT_UNTIL, 0L),
             settingsGraceUntilMillis = prefs.getLong(KEY_SETTINGS_GRACE_UNTIL, 0L),
@@ -348,6 +526,8 @@ class SecurityPrefs(context: Context) {
         private const val PREFS_NAME = "vaultlock_security_prefs"
         private const val KEY_PIN_HASH = "admin_pin_hash"
         private const val KEY_PIN_SALT = "admin_pin_salt"
+        private const val KEY_APP_PIN_HASH = "separate_app_pin_hash"
+        private const val KEY_APP_PIN_SALT = "separate_app_pin_salt"
         private const val KEY_PROTECTION_ACTIVE = "protection_active"
         private const val KEY_TAMPER_GUARD = "tamper_guard_enabled"
         private const val KEY_INSTALL_BLOCKER = "install_blocker_enabled"
@@ -360,6 +540,8 @@ class SecurityPrefs(context: Context) {
         private const val KEY_SAVINGS_GOAL_CENTS = "savings_goal_cents"
         private const val KEY_FAILED_ATTEMPTS = "failed_pin_attempts"
         private const val KEY_LOCKOUT_UNTIL = "lockout_until_millis"
+        private const val KEY_APP_FAILED_ATTEMPTS = "separate_app_failed_pin_attempts"
+        private const val KEY_APP_LOCKOUT_UNTIL = "separate_app_lockout_until_millis"
         private const val KEY_SETTINGS_GRACE_UNTIL = "settings_grace_until_millis"
         private const val KEY_SOFTWARE_UPDATE_GRACE_UNTIL = "software_update_grace_until_millis"
         private const val KEY_BLUETOOTH_GRACE_UNTIL = "bluetooth_grace_until_millis"

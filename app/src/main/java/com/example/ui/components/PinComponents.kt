@@ -54,6 +54,7 @@ fun PinChallengeDialog(
     subtitle: String,
     errorMessage: String?,
     oneTimeWarning: String? = null,
+    badgeLabel: String = "Separate In-App PIN",
     onDismiss: () -> Unit,
     onPinSubmitted: (String) -> Unit
 ) {
@@ -95,14 +96,14 @@ fun PinChallengeDialog(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.Lock,
-                                    contentDescription = "Administrator PIN Required",
+                                    contentDescription = "PIN Authentication Required",
                                     tint = SovereignGold,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                         Text(
-                            text = "One-Time PIN (2 Years)",
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = SovereignGold
                         )

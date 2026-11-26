@@ -3,6 +3,7 @@ package com.example.security
 import android.app.admin.DeviceAdminReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.blocker.BlockedOverlayActivity
 import com.example.blocker.BlockerMonitorService
 import com.example.data.repository.VaultRepository
 import kotlinx.coroutines.CoroutineScope
@@ -23,9 +24,10 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_LOCK_STARTED,
                     title = "Uninstall Protection Enabled",
-                    detail = "Device Administrator guard is active. Standard app removal is blocked."
+                    detail = "Device Administrator guard is active. Uninstalling or inactivating VaultLock is blocked for 2 years."
                 )
-                if (repo.securityPrefs.getConfig().isProtectionActive) {
+                val cfg = repo.securityPrefs.getConfig()
+                if (cfg.isProtectionActive || cfg.hasActiveTwoYearLock) {
                     BlockerMonitorService.start(context)
                 }
             } finally {
@@ -41,14 +43,28 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 val repo = VaultRepository.getInstance(context)
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = "Device Admin Deactivation Attempted",
-                    detail = "Someone attempted to disable VaultLock uninstall protection from Android Settings."
+                    title = "VaultLock Uninstall / Deactivation Blocked",
+                    detail = "Blocked attempt to disable Device Admin or uninstall VaultLock during the 2-year term."
                 )
             } finally {
                 pendingResult.finish()
             }
         }
-        return "VaultLock Protection is locked for your 2-year savings commitment. One-Time Administrator PIN authentication inside VaultLock is required before disabling protection."
+        val shieldIntent = Intent(context, BlockedOverlayActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_PACKAGE, context.packageName)
+            putExtra(BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME, "VaultLock Uninstaller & Device Admin Shield")
+            putExtra(BlockedOverlayActivity.EXTRA_IS_TAMPER_SHIELD, true)
+        }
+        try {
+            context.startActivity(shieldIntent)
+        } catch (_: Exception) {
+        }
+        return "VaultLock cannot be uninstalled or made inactive during your locked 2-year term."
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
@@ -59,9 +75,14 @@ class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 val repo = VaultRepository.getInstance(context)
                 repo.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = "Uninstall Protection Deactivated",
-                    detail = "Device Administrator permission was removed."
+                    title = "Device Admin Tamper Alert",
+                    detail = "Device Administrator permission changed; foreground VaultLock protection remains active."
                 )
+                val cfg = repo.securityPrefs.getConfig()
+                if (cfg.hasActiveTwoYearLock) {
+                    repo.securityPrefs.setProtectionActive(true)
+                    BlockerMonitorService.start(context)
+                }
             } finally {
                 pendingResult.finish()
             }

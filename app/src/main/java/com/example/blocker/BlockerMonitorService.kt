@@ -76,13 +76,18 @@ class BlockerMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        val prefs = repository.securityPrefs
+        val config = prefs.getConfig()
+        if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
+            prefs.setProtectionActive(true)
+        }
+
+        if (intent?.action == ACTION_STOP && !config.hasActiveTwoYearLock) {
             stopMonitoringAndSelf()
             return START_NOT_STICKY
         }
 
-        val config = repository.securityPrefs.getConfig()
-        if (!config.isProtectionActive) {
+        if (!config.isProtectionActive && !config.hasActiveTwoYearLock) {
             stopMonitoringAndSelf()
             return START_NOT_STICKY
         }
@@ -91,6 +96,14 @@ class BlockerMonitorService : Service() {
         startAsForeground(buildNotification(isReady = SystemPermissionsHelper.hasUsageStatsPermission(this)))
         startMonitoringLoop()
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val config = repository.securityPrefs.getConfig()
+        if (config.hasActiveTwoYearLock || config.isProtectionActive) {
+            start(applicationContext)
+        }
     }
 
     private fun startAsForeground(notification: Notification) {
@@ -129,8 +142,12 @@ class BlockerMonitorService : Service() {
                     )
                 }
 
-                val config = repository.securityPrefs.getConfig()
-                if (!config.isProtectionActive) {
+                var config = repository.securityPrefs.getConfig()
+                if (config.hasActiveTwoYearLock && !config.isProtectionActive) {
+                    repository.securityPrefs.setProtectionActive(true)
+                    config = repository.securityPrefs.getConfig()
+                }
+                if (!config.isProtectionActive && !config.hasActiveTwoYearLock) {
                     stopMonitoringAndSelf()
                     break
                 }
@@ -248,27 +265,31 @@ class BlockerMonitorService : Service() {
         val prefs = repository.securityPrefs
         val activeClass = currentForegroundClass
         val isTamperSensitiveClass = BankingAppCatalog.isTamperSensitiveSettingsClass(activeClass)
+        val isUninstallerOrApkDisable = BankingAppCatalog.isUninstallerOrApkDisableActivity(targetPkg, activeClass)
         val isSystemUpdatePkg = BankingAppCatalog.isSoftwareUpdatePackage(targetPkg)
-        val isSettingsUpdateDetected = BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
-            (targetPkg == "com.android.settings" && prefs.isInSoftwareUpdateGraceWindow() && !isTamperSensitiveClass)
-        val isBluetoothOrMediaSettingsDetected =
-            BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
-                (targetPkg == "com.android.settings" && prefs.isInBluetoothGraceWindow() && !isTamperSensitiveClass)
+        val isSettingsUpdateDetected = !isUninstallerOrApkDisable &&
+            (BankingAppCatalog.isSoftwareUpdateActivity(targetPkg, activeClass) ||
+                (targetPkg == "com.android.settings" && prefs.isInSoftwareUpdateGraceWindow() && !isTamperSensitiveClass))
+        val isBluetoothOrMediaSettingsDetected = !isUninstallerOrApkDisable &&
+            (BankingAppCatalog.isBluetoothOrMediaSettingsActivity(targetPkg, activeClass) ||
+                (targetPkg == "com.android.settings" && prefs.isInBluetoothGraceWindow() && !isTamperSensitiveClass))
 
         // Allow Android OS updates, Google Play system updates, Bluetooth/media Settings, and Software Update screens
         if (isSystemUpdatePkg || isSettingsUpdateDetected || isBluetoothOrMediaSettingsDetected) {
             return
         }
 
-        // Allow browsers, app stores, and package installers so users can freely install
-        // Bluetooth/music/social/games/non-bank apps, update any software, and research in any browser.
-        if (BankingAppCatalog.isBrowserApp(targetPkg) ||
-            BankingAppCatalog.installerAndStorePackages.contains(targetPkg)
+        // Allow browsers, app stores, and package installers for non-bank installs,
+        // EXCEPT never allow uninstaller / APK-disable screens (UninstallerActivity, UninstallAppProgress).
+        if (!isUninstallerOrApkDisable &&
+            (BankingAppCatalog.isBrowserApp(targetPkg) ||
+                BankingAppCatalog.installerAndStorePackages.contains(targetPkg))
         ) {
             return
         }
         val isUnlistedBankOrPrepaid = if (!cachedKnownPackages.contains(targetPkg) &&
-            !BankingAppCatalog.protectedSystemPackages.contains(targetPkg)
+            !BankingAppCatalog.protectedSystemPackages.contains(targetPkg) &&
+            !BankingAppCatalog.installerAndStorePackages.contains(targetPkg)
         ) {
             checkIfUnlistedBankOrMail(targetPkg)
         } else {
@@ -276,12 +297,13 @@ class BlockerMonitorService : Service() {
         }
         val isBlockedTarget = (cachedBlockedPackages.contains(targetPkg) || isUnlistedBankOrPrepaid) &&
             !prefs.isTempAppOverrideActive(targetPkg)
-        val hasAdminGrace = prefs.isInSettingsGraceWindow() || prefs.isTempAppOverrideActive(targetPkg)
-        val isTamperProtectedSettings = isTamperGuardEnabled &&
-            BankingAppCatalog.protectedSystemPackages.contains(targetPkg) &&
+        val hasAdminGrace = !prefs.getConfig().hasActiveTwoYearLock &&
+            (prefs.isInSettingsGraceWindow() || prefs.isTempAppOverrideActive(targetPkg))
+        val isTamperProtectedScreen = (isTamperGuardEnabled || prefs.getConfig().hasActiveTwoYearLock) &&
+            (isUninstallerOrApkDisable || BankingAppCatalog.protectedSystemPackages.contains(targetPkg)) &&
             !hasAdminGrace
 
-        if (!isBlockedTarget && !isTamperProtectedSettings) return
+        if (!isBlockedTarget && !isTamperProtectedScreen) return
 
         val nowElapsed = System.currentTimeMillis()
         if (lastBlockedLaunchPkg == targetPkg && (nowElapsed - lastLaunchMillis) < RELAUNCH_DEBOUNCE_MS) {
@@ -294,17 +316,21 @@ class BlockerMonitorService : Service() {
         lastBlockedLaunchPkg = targetPkg
         lastLaunchMillis = nowElapsed
 
-        val displayName = if (isUnlistedBankOrPrepaid) {
-            repository.lockDetectedForegroundBankIfUnlisted(targetPkg)
-        } else {
-            repository.getAppDisplayName(targetPkg)
+        val displayName = when {
+            isUninstallerOrApkDisable -> "VaultLock Uninstaller & APK Shield"
+            isUnlistedBankOrPrepaid -> repository.lockDetectedForegroundBankIfUnlisted(targetPkg)
+            else -> repository.getAppDisplayName(targetPkg)
         }
         if (shouldLogEvent) {
             lastLoggedLaunchMillis = nowElapsed
-            if (isTamperProtectedSettings) {
+            if (isTamperProtectedScreen) {
                 repository.logSecurityEvent(
                     eventType = VaultRepository.EVENT_TAMPER_ATTEMPT,
-                    title = "Anti-Tamper Shield Triggered",
+                    title = if (isUninstallerOrApkDisable) {
+                        "VaultLock Uninstaller / APK Disable Blocked"
+                    } else {
+                        "Anti-Tamper Shield Triggered"
+                    },
                     detail = "Blocked unauthorized access to $displayName while 2-year lock is active.",
                     packageName = targetPkg
                 )
@@ -316,7 +342,7 @@ class BlockerMonitorService : Service() {
         launchBlockShield(
             blockedPackage = targetPkg,
             blockedAppName = displayName,
-            isTamperShield = isTamperProtectedSettings,
+            isTamperShield = isTamperProtectedScreen,
             isInstallGuard = false,
             isWebShield = false
         )

@@ -148,6 +148,7 @@ fun VaultLockApp(
     val pendingAction by viewModel.pendingAction.collectAsStateWithLifecycle()
     val pinError by viewModel.pinError.collectAsStateWithLifecycle()
     val showNewCyclePinDialog by viewModel.showNewCyclePinDialog.collectAsStateWithLifecycle()
+    val separatePinSetupError by viewModel.separatePinSetupError.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -213,8 +214,24 @@ fun VaultLockApp(
 
     if (!uiState.config.isPinConfigured) {
         OnboardingSetupScreen(
-            onSetupComplete = { pin, includeCoreBanks, enableWebBlocker ->
-                viewModel.completeOnboardingSetup(pin, includeCoreBanks, enableWebBlocker)
+            onSetupComplete = { masterPin, separateAppPin, includeCoreBanks, enableWebBlocker ->
+                viewModel.completeOnboardingSetup(
+                    masterPin = masterPin,
+                    separateAppPin = separateAppPin,
+                    includeChimeBanksAndYahoo = includeCoreBanks,
+                    enableOnlineBankingWebBlocker = enableWebBlocker
+                )
+            }
+        )
+        return
+    }
+
+    if (!uiState.config.isSeparateAppPinConfigured) {
+        ConfigureSeparateAppPinModal(
+            errorMessage = separatePinSetupError,
+            onClearError = { viewModel.clearSeparatePinSetupError() },
+            onSeparatePinConfirmed = { separatePin ->
+                viewModel.configureSeparateAppPinForUpgrade(separatePin)
             }
         )
         return
@@ -442,10 +459,11 @@ fun VaultLockApp(
         PinChallengeDialog(
             title = action.promptTitle,
             subtitle = action.promptSubtitle,
-            oneTimeWarning = if (action.consumesOneTimePin) {
-                "SINGLE-USE PER 2 YEARS: Confirming consumes your only PIN use until the 2-year term completes."
+            badgeLabel = if (action.requiresMasterPin) "Vault Master PIN" else "Separate In-App PIN",
+            oneTimeWarning = if (action.requiresMasterPin) {
+                "2-year cycle rotation requires your Vault Master PIN first, then a new Master PIN & Separate In-App PIN."
             } else {
-                null
+                "SEPARATE IN-APP PIN REQUIRED: Cannot match your Vault Master PIN. Unlocking/uninstalling stays blocked during the 2-year term."
             },
             errorMessage = pinError,
             onDismiss = { viewModel.dismissPinChallenge() },
@@ -456,20 +474,127 @@ fun VaultLockApp(
     if (showNewCyclePinDialog) {
         ChangePinModal(
             onDismiss = { viewModel.dismissNewCyclePinDialog() },
-            onNewPinConfirmed = { newPin -> viewModel.completeNewTwoYearCyclePin(newPin) }
+            onNewPinsConfirmed = { newMasterPin, newSeparatePin ->
+                viewModel.completeNewTwoYearCyclePin(newMasterPin, newSeparatePin)
+            }
         )
+    }
+}
+
+@Composable
+private fun ConfigureSeparateAppPinModal(
+    errorMessage: String?,
+    onClearError: () -> Unit,
+    onSeparatePinConfirmed: (String) -> Boolean
+) {
+    var firstPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var isConfirmStep by remember { mutableStateOf(false) }
+    var mismatchError by remember { mutableStateOf<String?>(null) }
+    val activeError = errorMessage ?: mismatchError
+
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(20.dp)
+                .fillMaxWidth()
+                .widthIn(max = 420.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = if (isConfirmStep) "Confirm Separate In-App PIN" else "Set Separate In-App PIN",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Text(
+                    text = "VaultLock requires a Separate 6-digit In-App PIN that is DIFFERENT from your Vault Master PIN.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                PinDotsIndicator(
+                    pinLength = ADMIN_PIN_LENGTH,
+                    filledCount = if (isConfirmStep) confirmPin.length else firstPin.length,
+                    isError = activeError != null
+                )
+                if (activeError != null) {
+                    Text(
+                        text = activeError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CrimsonLock,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                NumericPinPad(
+                    onDigit = { digit ->
+                        mismatchError = null
+                        onClearError()
+                        if (!isConfirmStep) {
+                            if (firstPin.length < ADMIN_PIN_LENGTH) {
+                                firstPin += digit
+                                if (firstPin.length == ADMIN_PIN_LENGTH) {
+                                    isConfirmStep = true
+                                }
+                            }
+                        } else {
+                            if (confirmPin.length < ADMIN_PIN_LENGTH) {
+                                confirmPin += digit
+                                if (confirmPin.length == ADMIN_PIN_LENGTH) {
+                                    if (confirmPin == firstPin) {
+                                        if (!onSeparatePinConfirmed(confirmPin)) {
+                                            firstPin = ""
+                                            confirmPin = ""
+                                            isConfirmStep = false
+                                        }
+                                    } else {
+                                        mismatchError = "Separate PINs did not match. Enter again."
+                                        firstPin = ""
+                                        confirmPin = ""
+                                        isConfirmStep = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onBackspace = {
+                        if (isConfirmStep) {
+                            if (confirmPin.isNotEmpty()) confirmPin = confirmPin.dropLast(1)
+                        } else {
+                            if (firstPin.isNotEmpty()) firstPin = firstPin.dropLast(1)
+                        }
+                    },
+                    onClear = {
+                        if (isConfirmStep) confirmPin = "" else firstPin = ""
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun ChangePinModal(
     onDismiss: () -> Unit,
-    onNewPinConfirmed: (String) -> Unit
+    onNewPinsConfirmed: (newMasterPin: String, newSeparateAppPin: String) -> Boolean
 ) {
-    var firstPin by remember { mutableStateOf("") }
-    var confirmPin by remember { mutableStateOf("") }
-    var isConfirmStep by remember { mutableStateOf(false) }
-    var mismatchError by remember { mutableStateOf<String?>(null) }
+    var step by remember { mutableStateOf(0) } // 0: Master PIN, 1: Separate App PIN, 2: Confirm Separate
+    var newMasterPin by remember { mutableStateOf("") }
+    var newSeparatePin by remember { mutableStateOf("") }
+    var confirmSeparatePin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -490,14 +615,19 @@ private fun ChangePinModal(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = if (isConfirmStep) "Confirm New PIN" else "Enter New 6-Digit PIN",
-                    style = MaterialTheme.typography.headlineSmall
+                    text = when (step) {
+                        0 -> "Enter New Vault Master PIN"
+                        1 -> "Enter New Separate In-App PIN"
+                        else -> "Confirm New Separate PIN"
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center
                 )
                 Text(
-                    text = if (isConfirmStep) {
-                        "Re-enter your new Administrator PIN."
-                    } else {
-                        "Choose a new 6-digit Administrator PIN."
+                    text = when (step) {
+                        0 -> "Step 1 of 3: Choose a new 6-digit Vault Master PIN."
+                        1 -> "Step 2 of 3: Choose a DIFFERENT 6-digit Separate In-App PIN."
+                        else -> "Step 3 of 3: Re-enter your new Separate In-App PIN."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -505,51 +635,68 @@ private fun ChangePinModal(
                 )
                 PinDotsIndicator(
                     pinLength = ADMIN_PIN_LENGTH,
-                    filledCount = if (isConfirmStep) confirmPin.length else firstPin.length,
-                    isError = mismatchError != null
+                    filledCount = when (step) {
+                        0 -> newMasterPin.length
+                        1 -> newSeparatePin.length
+                        else -> confirmSeparatePin.length
+                    },
+                    isError = pinError != null
                 )
-                if (mismatchError != null) {
+                if (pinError != null) {
                     Text(
-                        text = mismatchError.orEmpty(),
+                        text = pinError.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = CrimsonLock
+                        color = CrimsonLock,
+                        textAlign = TextAlign.Center
                     )
                 }
                 NumericPinPad(
                     onDigit = { digit ->
-                        mismatchError = null
-                        if (!isConfirmStep) {
-                            if (firstPin.length < ADMIN_PIN_LENGTH) {
-                                firstPin += digit
-                                if (firstPin.length == ADMIN_PIN_LENGTH) {
-                                    isConfirmStep = true
+                        pinError = null
+                        when (step) {
+                            0 -> if (newMasterPin.length < ADMIN_PIN_LENGTH) {
+                                newMasterPin += digit
+                                if (newMasterPin.length == ADMIN_PIN_LENGTH) {
+                                    step = 1
                                 }
                             }
-                        } else {
-                            if (confirmPin.length < ADMIN_PIN_LENGTH) {
-                                confirmPin += digit
-                                if (confirmPin.length == ADMIN_PIN_LENGTH) {
-                                    if (confirmPin == firstPin) {
-                                        onNewPinConfirmed(confirmPin)
+                            1 -> if (newSeparatePin.length < ADMIN_PIN_LENGTH) {
+                                newSeparatePin += digit
+                                if (newSeparatePin.length == ADMIN_PIN_LENGTH) {
+                                    if (newSeparatePin == newMasterPin) {
+                                        pinError = "Separate In-App PIN cannot match Master PIN."
+                                        newSeparatePin = ""
                                     } else {
-                                        mismatchError = "PINs did not match. Enter new PIN again."
-                                        firstPin = ""
-                                        confirmPin = ""
-                                        isConfirmStep = false
+                                        step = 2
+                                    }
+                                }
+                            }
+                            else -> if (confirmSeparatePin.length < ADMIN_PIN_LENGTH) {
+                                confirmSeparatePin += digit
+                                if (confirmSeparatePin.length == ADMIN_PIN_LENGTH) {
+                                    if (confirmSeparatePin == newSeparatePin && confirmSeparatePin != newMasterPin) {
+                                        onNewPinsConfirmed(newMasterPin, newSeparatePin)
+                                    } else {
+                                        pinError = "Separate PINs did not match. Try again."
+                                        confirmSeparatePin = ""
                                     }
                                 }
                             }
                         }
                     },
                     onBackspace = {
-                        if (isConfirmStep) {
-                            if (confirmPin.isNotEmpty()) confirmPin = confirmPin.dropLast(1)
-                        } else {
-                            if (firstPin.isNotEmpty()) firstPin = firstPin.dropLast(1)
+                        when (step) {
+                            0 -> if (newMasterPin.isNotEmpty()) newMasterPin = newMasterPin.dropLast(1)
+                            1 -> if (newSeparatePin.isNotEmpty()) newSeparatePin = newSeparatePin.dropLast(1)
+                            else -> if (confirmSeparatePin.isNotEmpty()) confirmSeparatePin = confirmSeparatePin.dropLast(1)
                         }
                     },
                     onClear = {
-                        if (isConfirmStep) confirmPin = "" else firstPin = ""
+                        when (step) {
+                            0 -> newMasterPin = ""
+                            1 -> newSeparatePin = ""
+                            else -> confirmSeparatePin = ""
+                        }
                     }
                 )
                 TextButton(onClick = onDismiss) {

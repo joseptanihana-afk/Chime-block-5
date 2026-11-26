@@ -395,7 +395,9 @@ private fun BlockedShieldScreen(
                 }
             }
 
-            if (isPinUsedUp) {
+            val isSealedInTwoYearUnit = config.isUnlockForbiddenInTwoYearUnit
+
+            if (isSealedInTwoYearUnit) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = CrimsonLock.copy(alpha = 0.14f),
@@ -403,7 +405,11 @@ private fun BlockedShieldScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "One-Time 2-Year PIN already used. Overrides are sealed until ${dateFormatter.format(Date(config.lockEndMillis))}.",
+                        text = if (config.lockEndMillis > 0L) {
+                            "2-YEAR LOCK SEALED: Unlocking, making VaultLock inactive, or uninstalling is blocked until ${dateFormatter.format(Date(config.lockEndMillis))}."
+                        } else {
+                            "2-YEAR LOCK SEALED: Unlocking, making VaultLock inactive, or uninstalling is blocked for the full 2-year unit."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = CrimsonLock,
                         textAlign = TextAlign.Center,
@@ -431,7 +437,7 @@ private fun BlockedShieldScreen(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = "Use One-Time 2-Year PIN Override",
+                        text = "Verify Separate In-App PIN",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -440,36 +446,35 @@ private fun BlockedShieldScreen(
         }
     }
 
-    if (showPinDialog) {
+    if (showPinDialog && !config.isUnlockForbiddenInTwoYearUnit) {
         PinChallengeDialog(
-            title = if (isTamperShield) "Unlock Settings (1-Time PIN)" else "Override Block (1-Time PIN)",
-            subtitle = if (isTamperShield) {
-                "Using your One-Time PIN grants 45s of Settings access and consumes your single PIN allowance for this 2-year period."
-            } else {
-                "Using your One-Time PIN grants 90s access to $blockedAppName and consumes your single PIN allowance for this 2-year period."
-            },
-            oneTimeWarning = "SINGLE-USE PER 2 YEARS: Consuming this PIN seals overrides for the rest of the 2-year lock.",
+            title = if (isTamperShield) "Verify Separate In-App PIN" else "Verify Separate In-App PIN",
+            subtitle = "Enter your Separate In-App PIN (cannot match your Vault Master PIN).",
+            badgeLabel = "Separate In-App PIN",
             errorMessage = pinError,
             onDismiss = { showPinDialog = false },
             onPinSubmitted = { pin ->
-                when (val result = repository.securityPrefs.verifyAdminPin(pin, consumeOneTimePin = true)) {
+                when (val result = repository.securityPrefs.verifySeparateAppPin(pin)) {
                     SecurityPrefs.PinCheckResult.Success -> {
                         scope.launch {
                             repository.logSecurityEvent(
-                                eventType = VaultRepository.EVENT_ONE_TIME_PIN_USED,
-                                title = "One-Time 2-Year PIN Consumed",
-                                detail = "PIN verified and consumed for temporary access to $blockedAppName.",
+                                eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
+                                title = "Post-2-Year Separate PIN Verified",
+                                detail = "Separate In-App PIN verified after 2-year lock completion for $blockedAppName.",
                                 packageName = blockedPackage
                             )
                         }
                         showPinDialog = false
                         onAdminAuthorized()
                     }
+                    SecurityPrefs.PinCheckResult.SamePinRejected -> {
+                        pinError = "Enter your Separate In-App PIN (Vault Master PIN is not accepted here)."
+                    }
                     SecurityPrefs.PinCheckResult.OneTimePinAlreadyConsumed -> {
-                        pinError = "One-Time PIN already consumed for this 2-year cycle."
+                        pinError = "Unlocking is sealed during the 2-year lock unit."
                     }
                     is SecurityPrefs.PinCheckResult.Invalid -> {
-                        pinError = "Incorrect PIN. ${result.remainingBeforeLockout} attempts before cooldown."
+                        pinError = "Incorrect Separate PIN. ${result.remainingBeforeLockout} attempts before cooldown."
                     }
                     is SecurityPrefs.PinCheckResult.LockedOut -> {
                         pinError = "Too many failed attempts. Locked for ${result.remainingSeconds}s."

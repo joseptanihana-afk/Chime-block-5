@@ -16,7 +16,11 @@ object WebBlockFilter {
         "alkalimakersuite-pa.clients6.google.com",
         "aistudio.sandbox.google.com",
         "ai.studio",
-        "aistudio.google"
+        "aistudio.google",
+        "ai.google.dev",
+        "developers.generativeai.google",
+        "aistudio.dev",
+        "aiplatform.google"
     )
 
     val prepaidBankDomains: Set<String> = setOf(

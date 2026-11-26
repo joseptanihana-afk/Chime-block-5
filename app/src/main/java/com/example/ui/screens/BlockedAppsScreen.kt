@@ -196,10 +196,10 @@ fun BlockedAppsScreen(
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Text(
-                                    text = if (uiState.config.isOneTimePinConsumed) {
-                                        "One-Time 2-Year PIN consumed — unblocking any banking institution, online bank, or prepaid bank is sealed until cycle ends."
+                                    text = if (uiState.config.isUnlockForbiddenInTwoYearUnit) {
+                                        "2-Year Unit Sealed — unlocking banking institutions, online banks, prepaid banks, or Yahoo Mail is forbidden until cycle ends. Adding apps uses your Separate In-App PIN."
                                     } else {
-                                        "Blocks banking institutions, online banking, prepaid banks, and Yahoo Mail (1 PIN allowance per 2-year term)."
+                                        "Blocks banking institutions, online banking, prepaid banks, and Yahoo Mail (managed via Separate In-App PIN)."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant

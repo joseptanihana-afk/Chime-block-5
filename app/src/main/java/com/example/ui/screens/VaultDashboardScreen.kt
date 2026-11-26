@@ -252,9 +252,9 @@ fun VaultDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniPill(
-                            label = "One-Time PIN",
-                            value = if (config.isOneTimePinConsumed) "0/1 left" else "1/1 ready",
-                            accent = if (config.isOneTimePinConsumed) CrimsonLock else SovereignGold,
+                            label = "2-Year Seal",
+                            value = if (config.isUnlockForbiddenInTwoYearUnit) "NO UNLOCK" else "TERM DONE",
+                            accent = if (config.isUnlockForbiddenInTwoYearUnit) CrimsonLock else EmeraldShield,
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniPill(

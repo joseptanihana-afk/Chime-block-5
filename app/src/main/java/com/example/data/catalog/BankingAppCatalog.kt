@@ -187,7 +187,25 @@ object BankingAppCatalog {
         "drawoverlay",
         "manageoverlay",
         "accessibility",
-        "forcestop"
+        "forcestop",
+        "uninstaller",
+        "uninstallapp",
+        "uninstallactivity",
+        "appuninstall",
+        "packageuninstaller",
+        "batteryoptimization",
+        "ignorebatteryoptimization",
+        "appops",
+        "specialaccess",
+        "disableapp"
+    )
+
+    private val uninstallerClassKeywords = listOf(
+        "uninstaller",
+        "uninstallapp",
+        "uninstallactivity",
+        "appuninstall",
+        "packageuninstaller"
     )
 
     fun isSoftwareUpdatePackage(packageName: String): Boolean {
@@ -208,6 +226,16 @@ object BankingAppCatalog {
         val cls = className?.lowercase().orEmpty()
         if (cls.isBlank()) return false
         return tamperSensitiveSettingsKeywords.any { cls.contains(it) }
+    }
+
+    fun isUninstallerOrApkDisableActivity(packageName: String, className: String?): Boolean {
+        val cls = className?.lowercase().orEmpty()
+        if (cls.isBlank()) return false
+        if (uninstallerClassKeywords.any { cls.contains(it) }) return true
+        if (isTamperSensitiveSettingsClass(cls)) return true
+        val pkgLower = packageName.lowercase()
+        return (pkgLower.contains("packageinstaller") || pkgLower == "com.android.settings") &&
+            cls.contains("uninstall")
     }
 
     fun isSoftwareUpdateActivity(packageName: String, className: String?): Boolean {
@@ -361,7 +389,8 @@ object BankingAppCatalog {
         "robinhood", "coinbase", "schwab", "fidelity.android", "fidelity investments",
         "vanguard.android", "vanguard group", "etrade",
         "transferwise", "wise money", "revolut", "onepay", "onefinance", "varo", "current.app",
-        "com.dave", "klarna", "affirm", "afterpay"
+        "com.dave", "klarna", "affirm", "afterpay",
+        "aistudio", "ai.studio", "makersuite", "aibuild", "ai build", "aicode", "aigenerator"
     ) + prepaidKeywords + p2pKeywords
 
     private val bankWordBoundaryRegex = Regex("""\b(fcu|citi|pnc|bank|checking|savings|brokerage)\b""")

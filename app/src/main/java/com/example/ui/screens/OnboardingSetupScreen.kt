@@ -63,13 +63,19 @@ import com.example.ui.theme.SovereignGold
 
 @Composable
 fun OnboardingSetupScreen(
-    onSetupComplete: (pin: String, includeCoreBanks: Boolean, enableWebBlocker: Boolean) -> Unit
+    onSetupComplete: (
+        masterPin: String,
+        separateAppPin: String,
+        includeCoreBanks: Boolean,
+        enableWebBlocker: Boolean
+    ) -> Unit
 ) {
     var step by remember { mutableIntStateOf(0) }
     var includeCoreBanks by remember { mutableStateOf(true) }
     var enableWebBlocker by remember { mutableStateOf(true) }
-    var firstPin by remember { mutableStateOf("") }
-    var confirmPin by remember { mutableStateOf("") }
+    var masterPin by remember { mutableStateOf("") }
+    var separateAppPin by remember { mutableStateOf("") }
+    var confirmSeparatePin by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
 
     Box(
@@ -132,7 +138,7 @@ fun OnboardingSetupScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "STEP ${step + 1} OF 3",
+                            text = "STEP ${step + 1} OF 4",
                             style = MaterialTheme.typography.labelMedium,
                             color = EmeraldShield
                         )
@@ -140,8 +146,9 @@ fun OnboardingSetupScreen(
                     Text(
                         text = when (step) {
                             0 -> "2-Year Bank & Prepaid Lock"
-                            1 -> "Set One-Time 2-Year PIN"
-                            else -> "Confirm One-Time PIN"
+                            1 -> "Set Vault Master PIN"
+                            2 -> "Set Separate In-App PIN"
+                            else -> "Confirm & Seal 2-Year Vault"
                         },
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
@@ -176,7 +183,7 @@ fun OnboardingSetupScreen(
                                 )
                             }
                             Text(
-                                text = "VaultLock blocks any banking institution, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), and Yahoo Mail for 2 full years (24 months).",
+                                text = "VaultLock blocks any banking institution, online banking, prepaid banks (Chime, Netspend, Green Dot, GO2bank, Bluebird), and Yahoo Mail for 2 full years (24 months). Unlocking, making the APK inactive, and uninstalling VaultLock are blocked during the 2-year unit.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -264,7 +271,7 @@ fun OnboardingSetupScreen(
                                 shape = RoundedCornerShape(16.dp)
                             ) {
                                 Text(
-                                    text = "Continue to One-Time PIN",
+                                    text = "Continue to Vault Master PIN",
                                     style = MaterialTheme.typography.labelLarge
                                 )
                                 Spacer(modifier = Modifier.size(8.dp))
@@ -300,36 +307,115 @@ fun OnboardingSetupScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Set 6-Digit One-Time PIN",
+                                    text = "Set 6-Digit Vault Master PIN",
                                     style = MaterialTheme.typography.titleLarge
                                 )
                             }
                             Text(
-                                text = "One-Time PIN Policy: You get 1 single PIN use per 2-year lock term for overrides, unblocking, or disabling protection. Once used, changes lock until 2 years expire.",
+                                text = "This Vault Master PIN seals the 2-year commitment and rotates your cycle after 2 years. You will next set a DIFFERENT Separate In-App PIN.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                             PinDotsIndicator(
                                 pinLength = ADMIN_PIN_LENGTH,
-                                filledCount = firstPin.length
+                                filledCount = masterPin.length
                             )
                             NumericPinPad(
                                 onDigit = { digit ->
-                                    if (firstPin.length < ADMIN_PIN_LENGTH) {
-                                        val next = firstPin + digit
-                                        firstPin = next
+                                    if (masterPin.length < ADMIN_PIN_LENGTH) {
+                                        val next = masterPin + digit
+                                        masterPin = next
                                         if (next.length == ADMIN_PIN_LENGTH) {
-                                            confirmPin = ""
+                                            separateAppPin = ""
                                             pinError = null
                                             step = 2
                                         }
                                     }
                                 },
                                 onBackspace = {
-                                    if (firstPin.isNotEmpty()) firstPin = firstPin.dropLast(1)
+                                    if (masterPin.isNotEmpty()) masterPin = masterPin.dropLast(1)
                                 },
-                                onClear = { firstPin = "" }
+                                onClear = { masterPin = "" }
+                            )
+                        }
+                    }
+                }
+
+                2 -> {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = {
+                                    masterPin = ""
+                                    separateAppPin = ""
+                                    pinError = null
+                                    step = 1
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back"
+                                    )
+                                }
+                                Text(
+                                    text = "Set Separate In-App PIN",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                            Text(
+                                text = "Choose a DIFFERENT 6-digit Separate In-App PIN used inside VaultLock controls. It cannot be the same as your Vault Master PIN.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            PinDotsIndicator(
+                                pinLength = ADMIN_PIN_LENGTH,
+                                filledCount = separateAppPin.length,
+                                isError = pinError != null
+                            )
+                            if (pinError != null) {
+                                Text(
+                                    text = pinError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CrimsonLock,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            NumericPinPad(
+                                onDigit = { digit ->
+                                    pinError = null
+                                    if (separateAppPin.length < ADMIN_PIN_LENGTH) {
+                                        val next = separateAppPin + digit
+                                        separateAppPin = next
+                                        if (next.length == ADMIN_PIN_LENGTH) {
+                                            if (next == masterPin) {
+                                                pinError = "Must be different from your Vault Master PIN."
+                                                separateAppPin = ""
+                                            } else {
+                                                confirmSeparatePin = ""
+                                                step = 3
+                                            }
+                                        }
+                                    }
+                                },
+                                onBackspace = {
+                                    if (separateAppPin.isNotEmpty()) {
+                                        separateAppPin = separateAppPin.dropLast(1)
+                                    }
+                                },
+                                onClear = { separateAppPin = "" }
                             )
                         }
                     }
@@ -352,10 +438,10 @@ fun OnboardingSetupScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(onClick = {
-                                    firstPin = ""
-                                    confirmPin = ""
+                                    separateAppPin = ""
+                                    confirmSeparatePin = ""
                                     pinError = null
-                                    step = 1
+                                    step = 2
                                 }) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -363,19 +449,19 @@ fun OnboardingSetupScreen(
                                     )
                                 }
                                 Text(
-                                    text = "Verify & Seal 2-Year Vault",
+                                    text = "Confirm Separate In-App PIN",
                                     style = MaterialTheme.typography.titleLarge
                                 )
                             }
                             Text(
-                                text = "Re-enter your 6-digit One-Time PIN to arm the 2-year banking institution, online banking, prepaid bank & Yahoo Mail lock.",
+                                text = "Re-enter your Separate In-App PIN to seal the 2-year lock. Locked apps cannot be unlocked and VaultLock cannot be made inactive or uninstalled during the 2-year unit.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                             PinDotsIndicator(
                                 pinLength = ADMIN_PIN_LENGTH,
-                                filledCount = confirmPin.length,
+                                filledCount = confirmSeparatePin.length,
                                 isError = pinError != null
                             )
                             if (pinError != null) {
@@ -388,23 +474,30 @@ fun OnboardingSetupScreen(
                             NumericPinPad(
                                 onDigit = { digit ->
                                     pinError = null
-                                    if (confirmPin.length < ADMIN_PIN_LENGTH) {
-                                        val next = confirmPin + digit
-                                        confirmPin = next
+                                    if (confirmSeparatePin.length < ADMIN_PIN_LENGTH) {
+                                        val next = confirmSeparatePin + digit
+                                        confirmSeparatePin = next
                                         if (next.length == ADMIN_PIN_LENGTH) {
-                                            if (next == firstPin) {
-                                                onSetupComplete(next, includeCoreBanks, enableWebBlocker)
+                                            if (next == separateAppPin && next != masterPin) {
+                                                onSetupComplete(
+                                                    masterPin,
+                                                    separateAppPin,
+                                                    includeCoreBanks,
+                                                    enableWebBlocker
+                                                )
                                             } else {
-                                                pinError = "PINs did not match. Try again."
-                                                confirmPin = ""
+                                                pinError = "Separate PIN did not match. Try again."
+                                                confirmSeparatePin = ""
                                             }
                                         }
                                     }
                                 },
                                 onBackspace = {
-                                    if (confirmPin.isNotEmpty()) confirmPin = confirmPin.dropLast(1)
+                                    if (confirmSeparatePin.isNotEmpty()) {
+                                        confirmSeparatePin = confirmSeparatePin.dropLast(1)
+                                    }
                                 },
-                                onClear = { confirmPin = "" }
+                                onClear = { confirmSeparatePin = "" }
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -417,7 +510,7 @@ fun OnboardingSetupScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "PBKDF2WithHmacSHA256 • 1 Use Per 2 Years",
+                                    text = "Dual PBKDF2 PINs • Sealed Per 2 Years",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -445,7 +538,7 @@ fun OnboardingSetupScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Uses real Android Usage Access, Overlay Shield, URL Link Guard, Safe Browser, and Device Admin uninstall protection — zero VPN/DNS, no simulator.",
+                        text = "Uses real Android Usage Access, Overlay Shield, Uninstaller Guard, Link Guard, Safe Browser, and Device Admin — zero VPN/DNS, no simulator.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

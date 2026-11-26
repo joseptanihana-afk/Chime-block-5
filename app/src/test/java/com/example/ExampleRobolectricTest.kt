@@ -39,10 +39,24 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `security prefs enforces one time pin per 2 years and lockout`() {
+    fun `security prefs enforces dual separate pins, anti-inactivity, and zero unlocks per 2 years`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
-        prefs.setAdminPin("739150")
+
+        // Same PIN for Vault Master and Separate In-App PIN must be rejected
+        assertFalse(prefs.setDualPins("739150", "739150"))
+        // Different PINs succeed
+        assertTrue(prefs.setDualPins("739150", "846209"))
+
+        // Vault Master PIN cannot be used as the Separate In-App PIN
+        assertEquals(
+            SecurityPrefs.PinCheckResult.SamePinRejected,
+            prefs.verifySeparateAppPin("739150")
+        )
+        assertEquals(
+            SecurityPrefs.PinCheckResult.Success,
+            prefs.verifySeparateAppPin("846209")
+        )
 
         repeat(4) {
             val res = prefs.verifyAdminPin("111111")
@@ -51,25 +65,52 @@ class ExampleRobolectricTest {
         val fifth = prefs.verifyAdminPin("111111")
         assertTrue(fifth is SecurityPrefs.PinCheckResult.LockedOut)
 
-        prefs.setAdminPin("739150")
+        prefs.setDualPins("739150", "846209")
         val now = System.currentTimeMillis()
-        prefs.startTwoYearCommitment(savingsGoalCents = 1_200_000L, startTimeMillis = now)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = now)
         val config = prefs.getConfig()
+        assertTrue(config.isDualPinConfigured)
         assertTrue(config.isProtectionActive)
         assertTrue(config.isTamperGuardEnabled)
         assertTrue(config.lockEndMillis >= now + (729L * 24 * 60 * 60 * 1000))
-        assertEquals(1, config.remainingPinUsesInCycle)
+        assertTrue(config.isUnlockForbiddenInTwoYearUnit)
+        assertEquals(0, config.remainingPinUsesInCycle)
 
-        // Consuming the one-time PIN succeeds once, then blocks reuse for the 2-year cycle
-        assertEquals(
-            SecurityPrefs.PinCheckResult.Success,
-            prefs.verifyAdminPin("739150", consumeOneTimePin = true)
+        // Making APK inactive, disabling tamper/install/web guards, or granting unlock overrides are blocked
+        assertFalse(prefs.setProtectionActive(false))
+        assertFalse(prefs.setTamperGuardEnabled(false))
+        assertFalse(prefs.setInstallBlockerEnabled(false))
+        assertFalse(prefs.setOnlineBankingWebBlockerEnabled(false))
+        assertFalse(prefs.setAutoRelockEveryTwoYears(false))
+        assertFalse(prefs.grantSettingsGraceWindow())
+        assertFalse(prefs.grantTempAppOverride("com.onedebit.chime"))
+        assertTrue(prefs.getConfig().isProtectionActive)
+        assertTrue(prefs.getConfig().isTamperGuardEnabled)
+
+        // Uninstaller & APK disable detection catches uninstaller screens while allowing installs
+        assertTrue(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller.UninstallerActivity"
+            )
         )
-        assertTrue(prefs.getConfig().isOneTimePinConsumed)
-        assertEquals(0, prefs.getConfig().remainingPinUsesInCycle)
-        assertEquals(
-            SecurityPrefs.PinCheckResult.OneTimePinAlreadyConsumed,
-            prefs.verifyAdminPin("739150", consumeOneTimePin = true)
+        assertTrue(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.packageinstaller",
+                "com.android.packageinstaller.UninstallAppProgress"
+            )
+        )
+        assertTrue(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.android.settings",
+                "com.android.settings.applications.InstalledAppDetails"
+            )
+        )
+        assertFalse(
+            BankingAppCatalog.isUninstallerOrApkDisableActivity(
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller.PackageInstallerActivity"
+            )
         )
     }
 
@@ -121,20 +162,14 @@ class ExampleRobolectricTest {
     fun `security prefs automatically relocks itself for next 2-year cycle upon expiry`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = SecurityPrefs(context)
-        prefs.setAdminPin("739150")
+        assertTrue(prefs.setDualPins("739150", "846209"))
 
-        val pastStart = 1_600_000_000_000L
-        prefs.startTwoYearCommitment(savingsGoalCents = 1_200_000L, startTimeMillis = pastStart)
+        val pastStart = System.currentTimeMillis() - (735L * 24 * 60 * 60 * 1000)
+        prefs.startTwoYearCommitment(savingsGoalCents = 0L, startTimeMillis = pastStart)
         val firstEnd = prefs.getConfig().lockEndMillis
 
-        // Consume PIN in Cycle #1
-        assertEquals(
-            SecurityPrefs.PinCheckResult.Success,
-            prefs.verifyAdminPin("739150", consumeOneTimePin = true)
-        )
-
-        // Rollover at a timestamp after Cycle #1 ended
-        val afterFirstCycle = firstEnd + 1_000L
+        // Rollover at a timestamp right after Cycle #1 ended (or current time)
+        val afterFirstCycle = System.currentTimeMillis()
         val newCycle = prefs.checkAndRolloverTwoYearCycleIfNeeded(nowMillis = afterFirstCycle)
         assertEquals(2, newCycle)
 
@@ -144,7 +179,7 @@ class ExampleRobolectricTest {
         assertTrue(updated.isTamperGuardEnabled)
         assertTrue(updated.isInstallBlockerEnabled)
         assertTrue(updated.lockEndMillis > afterFirstCycle)
-        assertEquals(1, updated.remainingPinUsesInCycle)
+        assertTrue(updated.isUnlockForbiddenInTwoYearUnit)
     }
 
     @Test
