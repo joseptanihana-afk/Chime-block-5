@@ -563,4 +563,52 @@ class ExampleRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun `search engine query detector blocks searches for forbidden banks and login portals`() {
+        val forbiddenSearches = listOf(
+            "https://www.google.com/search?q=chime+bank+login",
+            "https://www.google.com/search?q=chase+online+banking+signin",
+            "https://www.bing.com/search?q=netspend+prepaid+portal+access",
+            "https://duckduckgo.com/?q=wells+fargo+login",
+            "https://search.yahoo.com/search?p=green+dot+bank+signin"
+        )
+
+        for (searchUrl in forbiddenSearches) {
+            assertTrue(
+                "Expected search $searchUrl to be detected and blocked as forbidden bank query",
+                WebBlockFilter.isBlockedSearchQuery(searchUrl)
+            )
+            assertTrue(
+                "Expected search $searchUrl to be blocked by isBlockedUrl",
+                WebBlockFilter.isBlockedUrl(
+                    url = searchUrl,
+                    blockAiStudio = false,
+                    blockOnlineAndPrepaidBanks = true
+                )
+            )
+        }
+
+        val allowedSearches = listOf(
+            "https://www.google.com/search?q=machine+learning+tutorial",
+            "https://www.google.com/search?q=weather+forecast",
+            "https://www.bing.com/search?q=jetpack+compose+tutorial",
+            "https://search.yahoo.com/search?p=news+today"
+        )
+
+        for (allowedUrl in allowedSearches) {
+            assertFalse(
+                "Expected search $allowedUrl to NOT be blocked",
+                WebBlockFilter.isBlockedSearchQuery(allowedUrl)
+            )
+            assertFalse(
+                "Expected search $allowedUrl to be allowed by isBlockedUrl",
+                WebBlockFilter.isBlockedUrl(
+                    url = allowedUrl,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = true
+                )
+            )
+        }
+    }
 }

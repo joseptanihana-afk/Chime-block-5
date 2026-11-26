@@ -469,6 +469,67 @@ object WebBlockFilter {
         }
     }
 
+    private val searchEngineHosts: Set<String> = setOf(
+        "google.com",
+        "www.google.com",
+        "bing.com",
+        "www.bing.com",
+        "duckduckgo.com",
+        "search.yahoo.com",
+        "www.yahoo.com",
+        "ecosia.org"
+    )
+
+    private val searchForbiddenKeywords: List<String> = listOf(
+        "chime",
+        "netspend",
+        "greendot",
+        "green dot",
+        "go2bank",
+        "gobank",
+        "bluebird",
+        "varo",
+        "moneylion",
+        "brigit",
+        "wellsfargo",
+        "wells fargo",
+        "bankofamerica",
+        "bank of america",
+        "capitalone",
+        "capital one",
+        "citibank",
+        "chase",
+        "bofa",
+        "prepaid",
+        "online banking",
+        "credit union"
+    )
+
+    fun isBlockedSearchQuery(url: String?): Boolean {
+        val raw = url?.trim()?.lowercase().orEmpty()
+        if (raw.isBlank()) return false
+        val host = extractHostFromUrl(raw)
+        val isSearchEngine = searchEngineHosts.any { host == it || host.endsWith(".$it") }
+        if (!isSearchEngine) return false
+
+        val query = raw.substringAfter('?', "")
+        if (query.isEmpty()) return false
+        for (pair in query.split('&')) {
+            val key = pair.substringBefore('=').lowercase()
+            val value = pair.substringAfter('=', "")
+            if (key in setOf("q", "query", "as_q", "text", "p") && value.isNotBlank()) {
+                val decoded = decodeUrlComponent(value).lowercase().replace('+', ' ')
+                val hasBankKeyword = searchForbiddenKeywords.any { decoded.contains(it) }
+                val hasActionKeyword = loginPathKeywords.any { decoded.contains(it) } ||
+                    decoded.contains("login") || decoded.contains("sign") || decoded.contains("access")
+                if (hasBankKeyword && hasActionKeyword) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     fun isBlockedHost(
         host: String,
         blockAiStudio: Boolean = false,
@@ -493,7 +554,7 @@ object WebBlockFilter {
 
         val host = extractHostFromUrl(effective)
         if (host.isEmpty()) return false
-        if (blockOnlineAndPrepaidBanks && isBankingLoginUrl(effective)) return true
+        if (blockOnlineAndPrepaidBanks && (isBankingLoginUrl(effective) || isBlockedSearchQuery(effective))) return true
         if (blockAiStudio && isGoogleResearchEngineeringUrl(effective)) return true
         if (isBlockedHost(
                 host = host,
