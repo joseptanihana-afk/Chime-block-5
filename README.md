@@ -1,26 +1,20 @@
-# VaultLock (`Mitsubishi` Repository)
+# VaultLock
 
 **VaultLock** is an Android self-lock application built with Kotlin and Jetpack Compose that enforces a **2-year commitment** blocking **banking institutions, online banking, prepaid banks, Chime, and Yahoo Mail** using real Android OS enforcement, HTTP/HTTPS Link Guard, and an in-app Safe Research Browser — with **no VPN, no DNS filtering, no simulation, and no currency tracking**.
 
 ---
 
-## Direct APK Package Download (`Mitsubishi` GitHub Repo)
+## APK Package Location
 
-All Kotlin, Jetpack Compose, Room database, HTTP/HTTPS Link Guard, Safe Research Browser, and Android resource files are compiled and packaged into **one unified Android APK package** at the root of this `Mitsubishi` repository:
+The compiled Android APK containing all Kotlin, Jetpack Compose, Room database, HTTP/HTTPS Link Guard, Safe Research Browser, and Android resources is stored in a separate folder:
 
-- **Direct APK Package Link (`Mitsubishi` Repo):**
-  [Download & Install `VaultLock.apk`](./VaultLock.apk?raw=true)
+- `apk/VaultLock.apk`
 
-> **Self-Repo Package Link:** The link above points directly to the `VaultLock.apk` package file inside your own **`Mitsubishi`** GitHub repository (not to a folder, not in a separate APK directory, and never to another person's repository). When pushed to `https://github.com/<your-username>/Mitsubishi`, clicking the link downloads `VaultLock.apk` directly on Android.
+### Setup After Installing on Android
 
-### How to Install `VaultLock.apk` on Android
-
-1. Push this entire project (including `VaultLock.apk` at the repository root) to your own **`Mitsubishi`** GitHub repository.
-2. Open your `Mitsubishi` GitHub repository on your Android phone and tap **[Download & Install `VaultLock.apk`](./VaultLock.apk?raw=true)**.
-3. When prompted, allow **Install unknown apps** for your browser or file manager in Android Settings.
-4. Tap **Install** and open **VaultLock**.
-5. Complete the 3-step setup to create your **One-Time 2-Year PIN** (1 override allowance per 2-year term).
-6. Enable the 4 Android protection layers on the **Vault** dashboard:
+1. Install `apk/VaultLock.apk` on your Android device (allow **Install unknown apps** for your file manager when prompted).
+2. Open **VaultLock** and complete the 3-step setup to create your **One-Time 2-Year PIN** (1 override allowance per 2-year term).
+3. Enable the 4 Android protection layers on the **Vault** dashboard:
    - **Usage Access** (real-time foreground detection for banks, online banking, prepaid banks & Yahoo Mail)
    - **Display Over Other Apps** (projects the instant lock shield over blocked apps)
    - **Device Admin** (blocks standard uninstallation during the 2-year lock)
@@ -55,11 +49,12 @@ All Kotlin, Jetpack Compose, Room database, HTTP/HTTPS Link Guard, Safe Research
 
 ---
 
-## Rebuild the Single APK Package
+## Build APK from Source
 
 ```bash
 gradle :app:assembleDebug
-cp app/build/outputs/apk/debug/app-debug.apk VaultLock.apk
+mkdir -p apk
+cp app/build/outputs/apk/debug/app-debug.apk apk/VaultLock.apk
 ```
 
 Run the unit and Robolectric test suite:
