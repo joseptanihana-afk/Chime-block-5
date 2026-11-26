@@ -299,8 +299,10 @@ class BlockerMonitorService : Service() {
             !prefs.isTempAppOverrideActive(targetPkg)
         val hasAdminGrace = !prefs.getConfig().hasActiveTwoYearLock &&
             (prefs.isInSettingsGraceWindow() || prefs.isTempAppOverrideActive(targetPkg))
+        val isVaultLockTamper = isTamperSensitiveClass ||
+            (isUninstallerOrApkDisable && activeClass.orEmpty().contains("vaultlock", ignoreCase = true))
         val isTamperProtectedScreen = (isTamperGuardEnabled || prefs.getConfig().hasActiveTwoYearLock) &&
-            (isUninstallerOrApkDisable || BankingAppCatalog.protectedSystemPackages.contains(targetPkg)) &&
+            isVaultLockTamper &&
             !hasAdminGrace
 
         if (!isBlockedTarget && !isTamperProtectedScreen) return

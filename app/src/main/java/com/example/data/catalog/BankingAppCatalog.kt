@@ -107,9 +107,7 @@ object BankingAppCatalog {
      * Play Store, Galaxy Store, and Package Installers stay open so social, games, and
      * all non-bank apps can be installed freely.
      */
-    val protectedSystemPackages: Set<String> = setOf(
-        "com.android.settings"
-    )
+    val protectedSystemPackages: Set<String> = emptySet()
 
     val installerAndStorePackages: Set<String> = setOf(
         "com.android.vending",
