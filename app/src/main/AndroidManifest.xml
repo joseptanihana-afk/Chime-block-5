@@ -17,6 +17,16 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
         <package android:name="com.onedebit.chime" />
         <package android:name="com.yahoo.mobile.client.android.mail" />
         <package android:name="com.yahoo.mobile.client.android.mail.lite" />
@@ -119,6 +129,37 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:theme="@style/Theme.MyApplication">
+            <intent-filter android:priority="999">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="app.chime.com" />
+                <data android:host="chime.com" />
+                <data android:host="www.chime.com" />
+                <data android:host="member.chime.com" />
+                <data android:host="login.chime.com" />
+                <data android:host="auth.chime.com" />
+                <data android:host="chimebank.com" />
+                <data android:host="netspend.com" />
+                <data android:host="www.netspend.com" />
+                <data android:host="greendot.com" />
+                <data android:host="secure.greendot.com" />
+                <data android:host="go2bank.com" />
+                <data android:host="bluebird.com" />
+                <data android:host="chase.com" />
+                <data android:host="secure.chase.com" />
+                <data android:host="bankofamerica.com" />
+                <data android:host="wellsfargo.com" />
+                <data android:host="capitalone.com" />
+                <data android:host="citi.com" />
+                <data android:host="mail.yahoo.com" />
+                <data android:host="login.yahoo.com" />
+                <data android:host="aistudio.google.com" />
+                <data android:host="makersuite.google.com" />
+                <data android:host="ai.studio" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

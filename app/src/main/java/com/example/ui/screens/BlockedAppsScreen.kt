@@ -74,6 +74,7 @@ fun BlockedAppsScreen(
     var selectedFilter by remember { mutableStateOf("All") }
     var showDevicePickerDialog by remember { mutableStateOf(false) }
     var showCustomPkgDialog by remember { mutableStateOf(false) }
+    var showAddBlockedLinkDialog by remember { mutableStateOf(false) }
 
     val filters = listOf(
         "All",
@@ -272,6 +273,53 @@ fun BlockedAppsScreen(
                             )
                         }
 
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, EmeraldShield.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "LEARNED BANK LOGIN PORTALS (${uiState.config.learnedBankPortals.size})",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = EmeraldShield
+                                        )
+                                        Text(
+                                            text = "External Browser Guard • Zero In-App Browser in APK",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SovereignGold
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { showAddBlockedLinkDialog = true },
+                                        modifier = Modifier.testTag("add_blocked_link_button")
+                                    ) {
+                                        Text("+ Learn & Lock", color = SovereignGold)
+                                    }
+                                }
+                                Text(
+                                    text = "VaultLock automatically learns any bank login portals attempted on your external browsers (Chrome, Samsung Internet, Firefox, Brave, etc.). Next time someone tries to log in, it will block them automatically while safe video & research websites stay open.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = uiState.config.learnedBankPortals.sorted().joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
@@ -392,6 +440,16 @@ fun BlockedAppsScreen(
                         category = BankingAppCatalog.CAT_CUSTOM
                     )
                 )
+            }
+        )
+    }
+
+    if (showAddBlockedLinkDialog) {
+        AddCustomBlockedLinkDialog(
+            onDismiss = { showAddBlockedLinkDialog = false },
+            onConfirm = { url ->
+                showAddBlockedLinkDialog = false
+                onRequestAdminAction(PendingAdminAction.AddCustomBlockedLink(url))
             }
         )
     }
@@ -630,6 +688,48 @@ private fun AddCustomPackageDialog(
                 enabled = packageName.contains(".") && packageName.length >= 5
             ) {
                 Text("Verify PIN & Block")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun AddCustomBlockedLinkDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (url: String) -> Unit
+) {
+    var linkUrl by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Auto-Learn Bank Login Portal") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Enter any bank or prepaid login portal URL (e.g., https://app.chime.com/login or https://portal.mybank.com). VaultLock will automatically learn this portal and register it under External Browser Guard, so next time anyone attempts to log in, it will be blocked immediately.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = linkUrl,
+                    onValueChange = { linkUrl = it.trim() },
+                    label = { Text("Website URL or Host (e.g. app.chime.com/login)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(linkUrl) },
+                enabled = linkUrl.contains(".") && linkUrl.length >= 4
+            ) {
+                Text("Verify PIN & Learn Portal")
             }
         },
         dismissButton = {

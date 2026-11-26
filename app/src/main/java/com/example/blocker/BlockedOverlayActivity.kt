@@ -258,7 +258,7 @@ private fun BlockedShieldScreen(
                         isWebShield && blockedAppName.contains("AI Studio", ignoreCase = true) ->
                             "Google AI Studio (aistudio.google.com) is blocked by your optional web filter. Video and general research websites stay accessible."
                         isWebShield ->
-                            "Online banking, banking institutions, and prepaid bank websites are blocked via HTTP/HTTPS Link Guard and Safe Research Browser during your 2-year lock (no VPN/DNS). Video and research browsing remain open."
+                            "Online banking, banking institutions, and learned bank login portals are blocked on your external browser (no built-in browser in app, zero VPN/DNS). VaultLock automatically learned this portal so next time you attempt to log in, it will be blocked immediately. Research and video websites remain open."
                         isInstallGuard ->
                             "VaultLock detected a restricted bank, prepaid bank, or Yahoo Mail installation and locked it during your 2-year lock. Social, games, and non-bank apps remain allowed."
                         isTamperShield ->

@@ -106,6 +106,17 @@ class VaultRepository(
         )
     }
 
+    suspend fun learnAndBlockBankingPortal(url: String): String? = withContext(Dispatchers.IO) {
+        val learned = securityPrefs.autoLearnBankLoginPortal(url) ?: return@withContext null
+        logSecurityEvent(
+            eventType = EVENT_PORTAL_LEARNED,
+            title = "Auto-Learned Bank Login Portal: $learned",
+            detail = "VaultLock learned and permanently registered this login portal ($url). Next time anyone attempts to log in, it will be blocked immediately without VPN or DNS.",
+            packageName = learned
+        )
+        learned
+    }
+
     suspend fun addSavingsDeposit(amountCents: Long, note: String, monthNumber: Int) {
         dao.insertDeposit(
             SavingsDepositEntity(
@@ -315,6 +326,7 @@ class VaultRepository(
         const val EVENT_LOCK_STARTED = "LOCK_STARTED"
         const val EVENT_ONE_TIME_PIN_USED = "ONE_TIME_PIN_USED"
         const val EVENT_SYSTEM_UPDATE_ALLOWED = "SYSTEM_UPDATE_ALLOWED"
+        const val EVENT_PORTAL_LEARNED = "PORTAL_LEARNED"
 
         @Volatile
         private var INSTANCE: VaultRepository? = null

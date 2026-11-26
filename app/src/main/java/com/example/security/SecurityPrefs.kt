@@ -23,8 +23,14 @@ data class VaultSecurityConfig(
     val failedPinAttempts: Int = 0,
     val lockoutUntilMillis: Long = 0L,
     val settingsGraceUntilMillis: Long = 0L,
-    val oneTimePinUsedAtMillis: Long = 0L
+    val oneTimePinUsedAtMillis: Long = 0L,
+    val customBlockedUrls: Set<String> = DEFAULT_BLOCKED_LOGIN_URLS,
+    val learnedBankPortals: Set<String> = DEFAULT_LEARNED_PORTALS
 ) {
+    companion object {
+        val DEFAULT_BLOCKED_LOGIN_URLS: Set<String> = setOf("app.chime.com/login")
+        val DEFAULT_LEARNED_PORTALS: Set<String> = setOf("app.chime.com/login", "chime.com/login")
+    }
     val isDualPinConfigured: Boolean
         get() = isPinConfigured && isSeparateAppPinConfigured
 
@@ -490,6 +496,51 @@ class SecurityPrefs(context: Context) {
         return savedPkg == packageName && until > System.currentTimeMillis()
     }
 
+    fun getCustomBlockedUrls(): Set<String> {
+        val stored = prefs.getStringSet(KEY_CUSTOM_BLOCKED_URLS, null).orEmpty()
+        return (VaultSecurityConfig.DEFAULT_BLOCKED_LOGIN_URLS + stored + getLearnedBankLoginPortals())
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
+    fun getLearnedBankLoginPortals(): Set<String> {
+        val stored = prefs.getStringSet(KEY_LEARNED_BANK_PORTALS, null).orEmpty()
+        return (VaultSecurityConfig.DEFAULT_LEARNED_PORTALS + stored)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
+    /**
+     * Dynamically learns a bank login portal URL or host when a user attempts to access it.
+     * Persists the learned portal rule so that next time they try to log in, it will be
+     * blocked automatically.
+     */
+    fun autoLearnBankLoginPortal(rawUrl: String): String? {
+        val canonical = com.example.blocker.WebBlockFilter.extractCanonicalPortalRule(rawUrl) ?: return null
+        val learnedSet = getLearnedBankLoginPortals().toMutableSet().apply { add(canonical) }
+        val customSet = getCustomBlockedUrls().toMutableSet().apply { add(canonical) }
+        prefs.edit()
+            .putStringSet(KEY_LEARNED_BANK_PORTALS, learnedSet)
+            .putStringSet(KEY_CUSTOM_BLOCKED_URLS, customSet)
+            .apply()
+        emitUpdate()
+        return canonical
+    }
+
+    fun addCustomBlockedUrl(rawUrl: String): String? {
+        val normalized = rawUrl.trim().lowercase()
+            .substringAfter("://")
+            .substringBefore('#')
+            .trimEnd('/')
+        if (normalized.isBlank() || !normalized.contains('.')) return null
+        val updated = getCustomBlockedUrls().toMutableSet().apply { add(normalized) }
+        prefs.edit().putStringSet(KEY_CUSTOM_BLOCKED_URLS, updated).apply()
+        emitUpdate()
+        return normalized
+    }
+
     private fun addTwoYears(timeMillis: Long): Long {
         return Calendar.getInstance().apply {
             this.timeInMillis = timeMillis
@@ -518,7 +569,9 @@ class SecurityPrefs(context: Context) {
             failedPinAttempts = prefs.getInt(KEY_FAILED_ATTEMPTS, 0),
             lockoutUntilMillis = prefs.getLong(KEY_LOCKOUT_UNTIL, 0L),
             settingsGraceUntilMillis = prefs.getLong(KEY_SETTINGS_GRACE_UNTIL, 0L),
-            oneTimePinUsedAtMillis = prefs.getLong(KEY_ONE_TIME_PIN_USED_AT, 0L)
+            oneTimePinUsedAtMillis = prefs.getLong(KEY_ONE_TIME_PIN_USED_AT, 0L),
+            customBlockedUrls = getCustomBlockedUrls(),
+            learnedBankPortals = getLearnedBankLoginPortals()
         )
     }
 
@@ -548,6 +601,8 @@ class SecurityPrefs(context: Context) {
         private const val KEY_TEMP_OVERRIDE_PKG = "temp_override_pkg"
         private const val KEY_TEMP_OVERRIDE_UNTIL = "temp_override_until"
         private const val KEY_ONE_TIME_PIN_USED_AT = "one_time_pin_used_at_millis"
+        private const val KEY_CUSTOM_BLOCKED_URLS = "custom_blocked_urls"
+        private const val KEY_LEARNED_BANK_PORTALS = "learned_bank_portals"
         private const val MAX_ATTEMPTS_BEFORE_COOLDOWN = 5
     }
 }

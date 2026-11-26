@@ -60,6 +60,15 @@ sealed interface PendingAdminAction {
             "Enter your Separate In-App PIN (must differ from Master PIN) to lock this app."
     }
 
+    data class AddCustomBlockedLink(
+        val url: String
+    ) : PendingAdminAction {
+        override val isSealedDuringTwoYearUnit: Boolean = false
+        override val promptTitle: String = "Block Web Login Link"
+        override val promptSubtitle: String =
+            "Enter your Separate In-App PIN to lock this banking or login link for the 2-year unit."
+    }
+
     data class RemoveCustomApp(val app: BlockedAppEntity) : PendingAdminAction {
         override val isSealedDuringTwoYearUnit: Boolean = true
         override val promptTitle: String = "Remove ${app.displayName}"
@@ -597,6 +606,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
                 PendingAdminAction.StartNextTwoYearPinCycle -> {
                     _showNewCyclePinDialog.value = true
+                }
+
+                is PendingAdminAction.AddCustomBlockedLink -> {
+                    val learned = repository.learnAndBlockBankingPortal(action.url)
+                        ?: repository.securityPrefs.addCustomBlockedUrl(action.url)
+                    if (learned != null) {
+                        _statusBanner.value = "Learned and permanently locked portal: $learned. Next login attempt will be blocked!"
+                    } else {
+                        _statusBanner.value = "Enter a valid website host or URL (e.g., https://app.chime.com/login)."
+                    }
                 }
             }
         }

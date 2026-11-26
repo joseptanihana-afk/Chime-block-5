@@ -267,6 +267,28 @@ class ExampleRobolectricTest {
         assertTrue(WebBlockFilter.isBlockedUrl("https://go2bank.com"))
         assertTrue(WebBlockFilter.isBlockedUrl("https://bluebird.com"))
         assertTrue(WebBlockFilter.isBlockedUrl("https://app.chime.com"))
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                "https://app.chime.com/login?_gl=1*17yl6gq*_gcl_au*NzAzMzYyOTExLjE3OTU3MTMwODkuMTU0NDg4MTUxOC4xNzk1NzEzMDg5LjE3OTU3MTMxMzIuNTU5MjkzNDM5LjE3OTU3MTMwODkuMTc5NTcxMzEzMg..*_ga*MTQzMDQ2NDczNC4xNzk1NzEzMDkw*_ga_9G6X89ETJB*czE3OTU3MTMwODkkbzEkZzEkdDE3OTU3MTMxMzQkajE1JGwwJGgw"
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                "https://www.google.com/url?url=https%3A%2F%2Fapp.chime.com%2Flogin%3F_gl%3D1*17yl6gq"
+            )
+        )
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                "intent://app.chime.com/login#Intent;scheme=https;S.browser_fallback_url=https%3A%2F%2Fapp.chime.com%2Flogin;end"
+            )
+        )
+        assertTrue(WebBlockFilter.isBankingLoginUrl("https://app.chime.com/login?_gl=1*17yl6gq"))
+        assertTrue(
+            WebBlockFilter.matchesCustomBlockedRule(
+                "https://app.chime.com/login?_gl=1*17yl6gq",
+                SecurityPrefs(context).getCustomBlockedUrls()
+            )
+        )
         assertTrue(WebBlockFilter.isBlockedUrl("https://walmartmoneycard.com"))
         assertTrue(WebBlockFilter.isBlockedUrl("https://mail.yahoo.com"))
         assertTrue(WebBlockFilter.isBlockedUrl("https://login.yahoo.com"))
@@ -417,6 +439,62 @@ class ExampleRobolectricTest {
             assertEquals(null, repo.handleNewlyInstalledPackage("com.anker.soundcore", "Soundcore"))
             assertEquals(null, repo.handleNewlyInstalledPackage("com.example.bluetoothaudio", "Bluetooth Audio Widget"))
             assertEquals(null, repo.handleNewlyInstalledPackage("com.example.notes", "Personal Notes"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `auto learning engine learns bank login portals and blocks future attempts without in-app browser`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SecurityPrefs(context)
+        prefs.setAdminPin("739150")
+
+        // Initial default learned portals contains Chime login
+        assertTrue(prefs.getConfig().learnedBankPortals.contains("app.chime.com/login"))
+
+        // Dynamically learn a newly attempted bank login portal
+        val portalAttempt = "https://portal.communitycu.org/auth/login?session_token=xyz987&step=verify"
+        val learnedRule = prefs.autoLearnBankLoginPortal(portalAttempt)
+        assertEquals("portal.communitycu.org/auth", learnedRule)
+
+        val updatedConfig = prefs.getConfig()
+        assertTrue(updatedConfig.learnedBankPortals.contains("portal.communitycu.org/auth"))
+        assertTrue(updatedConfig.customBlockedUrls.contains("portal.communitycu.org/auth"))
+
+        // Next time user attempts to log into that portal with different parameters, it is blocked automatically!
+        val nextAttempt = "https://portal.communitycu.org/auth/login?new_user=true&flow=mobile"
+        assertTrue(
+            WebBlockFilter.isBlockedUrl(
+                url = nextAttempt,
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                customBlockedUrls = updatedConfig.customBlockedUrls
+            )
+        )
+
+        // Safe educational and research websites are never learned or blocked
+        val safeResearchUrl = "https://en.wikipedia.org/wiki/Banking_license"
+        assertEquals(null, WebBlockFilter.extractCanonicalPortalRule(safeResearchUrl))
+        assertFalse(
+            WebBlockFilter.isBlockedUrl(
+                url = safeResearchUrl,
+                blockAiStudio = false,
+                blockOnlineAndPrepaidBanks = true,
+                customBlockedUrls = updatedConfig.customBlockedUrls
+            )
+        )
+
+        // VaultRepository logs EVENT_PORTAL_LEARNED event
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = VaultRepository(context, db.vaultDao(), prefs)
+            val learnedViaRepo = repo.learnAndBlockBankingPortal("https://online.securebank.com/signin/v2")
+            assertEquals("online.securebank.com/signin", learnedViaRepo)
+            val events = db.vaultDao().observeSecurityEvents().first()
+            assertTrue(events.any { it.eventType == VaultRepository.EVENT_PORTAL_LEARNED && it.packageName == "online.securebank.com/signin" })
         } finally {
             db.close()
         }

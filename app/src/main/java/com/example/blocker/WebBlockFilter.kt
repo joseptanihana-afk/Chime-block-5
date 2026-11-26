@@ -25,6 +25,11 @@ object WebBlockFilter {
 
     val prepaidBankDomains: Set<String> = setOf(
         "chime.com",
+        "app.chime.com",
+        "member.chime.com",
+        "login.chime.com",
+        "auth.chime.com",
+        "www.chime.com",
         "chimebank.com",
         "netspend.com",
         "mynetspend.com",
@@ -114,6 +119,17 @@ object WebBlockFilter {
         "login.yahoo.com"
     )
 
+    val explicitBlockedLoginPrefixes: List<String> = listOf(
+        "app.chime.com/login",
+        "app.chime.com/signin",
+        "app.chime.com/auth",
+        "chime.com/login",
+        "www.chime.com/login",
+        "member.chime.com",
+        "login.chime.com",
+        "auth.chime.com"
+    )
+
     private val bankingHostKeywords: List<String> = listOf(
         "onlinebanking",
         "netbanking",
@@ -131,6 +147,7 @@ object WebBlockFilter {
         "banklogin",
         "banking",
         "bankof",
+        "chimebank",
         "wellsfargo",
         "bankofamerica",
         "capitalone",
@@ -190,18 +207,72 @@ object WebBlockFilter {
         return hostOrDomain.trim().trimEnd('.').lowercase()
     }
 
+    fun normalizeUrlRule(rawUrlOrHost: String): String {
+        val raw = rawUrlOrHost.trim().lowercase()
+        if (raw.isEmpty()) return ""
+        val withoutScheme = raw.substringAfter("://")
+        return withoutScheme.substringBefore('?').substringBefore('#').trimEnd('/')
+    }
+
     fun extractHostFromUrl(url: String?): String {
         val raw = url?.trim().orEmpty()
         if (raw.isEmpty()) return ""
-        val withScheme = if (raw.contains("://")) raw else "https://$raw"
+        val effective = unwrapIntentUrl(raw)
+        val withScheme = if (effective.contains("://")) effective else "https://$effective"
         return try {
-            val host = URI(withScheme).host.orEmpty()
-            normalizeHost(host)
+            val parsedHost = URI(withScheme).host.orEmpty()
+            if (parsedHost.isNotBlank()) {
+                normalizeHost(parsedHost)
+            } else {
+                fallbackHost(effective)
+            }
         } catch (_: Exception) {
-            val noScheme = raw.substringAfter("://")
-            val hostPort = noScheme.substringBefore('/').substringBefore('?').substringBefore('#')
-            normalizeHost(hostPort.substringBefore(':'))
+            fallbackHost(effective)
         }
+    }
+
+    private fun fallbackHost(rawUrl: String): String {
+        val noScheme = rawUrl.substringAfter("://")
+        val hostPort = noScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        return normalizeHost(hostPort.substringBefore(':'))
+    }
+
+    private fun unwrapIntentUrl(rawUrl: String): String {
+        if (!rawUrl.startsWith("intent://", ignoreCase = true)) return rawUrl
+        val fallbackPrefix = "S.browser_fallback_url="
+        val idx = rawUrl.indexOf(fallbackPrefix, ignoreCase = true)
+        if (idx >= 0) {
+            val encoded = rawUrl.substring(idx + fallbackPrefix.length).substringBefore(';')
+            return decodeUrlComponent(encoded)
+        }
+        return "https://" + rawUrl.removePrefix("intent://").substringBefore("#Intent")
+    }
+
+    private fun decodeUrlComponent(value: String): String {
+        return try {
+            java.net.URLDecoder.decode(value, "UTF-8")
+        } catch (_: Exception) {
+            value
+        }
+    }
+
+    private fun extractEmbeddedRedirectUrls(url: String?): List<String> {
+        val raw = url?.trim().orEmpty()
+        val query = raw.substringAfter('?', "")
+        if (query.isEmpty()) return emptyList()
+        val redirectParamKeys = setOf("url", "u", "q", "continue", "redirect", "redirect_uri", "next", "target", "dest", "return_url")
+        val results = mutableListOf<String>()
+        for (pair in query.split('&')) {
+            val key = pair.substringBefore('=').lowercase()
+            val value = pair.substringAfter('=', "")
+            if (key in redirectParamKeys && value.isNotBlank()) {
+                val decoded = decodeUrlComponent(value)
+                if (decoded.contains('.') || decoded.contains("://")) {
+                    results.add(decoded)
+                }
+            }
+        }
+        return results
     }
 
     fun isAiStudioHost(host: String): Boolean {
@@ -247,6 +318,8 @@ object WebBlockFilter {
 
     private val financialDomainKeywords: List<String> = listOf(
         "bank",
+        "chime",
+        "chimebank",
         "pay",
         "credit",
         "card",
@@ -266,6 +339,13 @@ object WebBlockFilter {
     fun isBankingLoginUrl(url: String?): Boolean {
         val raw = url?.trim()?.lowercase().orEmpty()
         if (raw.isEmpty()) return false
+        val normalized = normalizeUrlRule(raw)
+        if (explicitBlockedLoginPrefixes.any { prefix ->
+                normalized == prefix || normalized.startsWith("$prefix/")
+            }
+        ) {
+            return true
+        }
         val host = extractHostFromUrl(raw)
         if (researchAndVideoSafeDomains.any { safe -> host == safe || host.endsWith(".$safe") }) {
             return false
@@ -273,6 +353,58 @@ object WebBlockFilter {
         val hasLoginPath = loginPathKeywords.any { raw.contains(it) }
         val hasFinancialHost = financialDomainKeywords.any { host.contains(it) }
         return hasLoginPath && hasFinancialHost
+    }
+
+    /**
+     * Extracts a clean canonical portal identifier (host or host/path) to remember and
+     * auto-learn, so next time the person tries to log in, it is immediately blocked.
+     */
+    fun extractCanonicalPortalRule(url: String?): String? {
+        val raw = url?.trim().orEmpty()
+        if (raw.isBlank()) return null
+        val effective = unwrapIntentUrl(raw).lowercase()
+        val host = extractHostFromUrl(effective)
+        if (host.isBlank() || researchAndVideoSafeDomains.any { safe -> host == safe || host.endsWith(".$safe") }) {
+            return null
+        }
+        val normalized = normalizeUrlRule(effective)
+        val matchedPrefix = explicitBlockedLoginPrefixes.firstOrNull { prefix ->
+            normalized == prefix || normalized.startsWith("$prefix/")
+        }
+        if (matchedPrefix != null) {
+            return matchedPrefix
+        }
+        val noScheme = effective.substringAfter("://")
+        val path = noScheme.substringAfter('/', "").substringBefore('?').substringBefore('#').trimEnd('/')
+        if (path.isNotEmpty()) {
+            val segments = path.split('/')
+            val loginSegment = segments.firstOrNull { seg ->
+                loginPathKeywords.any { kw -> seg.contains(kw) }
+            }
+            if (loginSegment != null) {
+                val idx = path.indexOf(loginSegment)
+                val relevantPath = path.substring(0, (idx + loginSegment.length).coerceAtMost(path.length))
+                return "$host/$relevantPath"
+            }
+        }
+        return host
+    }
+
+    fun matchesCustomBlockedRule(url: String?, customBlockedUrls: Set<String>): Boolean {
+        if (customBlockedUrls.isEmpty()) return false
+        val normalizedTarget = normalizeUrlRule(url.orEmpty())
+        val targetHost = extractHostFromUrl(url)
+        if (normalizedTarget.isEmpty() && targetHost.isEmpty()) return false
+        return customBlockedUrls.any { rule ->
+            val cleanRule = normalizeUrlRule(rule)
+            if (cleanRule.isEmpty()) return@any false
+            val ruleHost = extractHostFromUrl(rule)
+            normalizedTarget == cleanRule ||
+                normalizedTarget.startsWith("$cleanRule/") ||
+                (cleanRule.contains('/') && normalizedTarget.startsWith(cleanRule)) ||
+                (!cleanRule.contains('/') && ruleHost.isNotEmpty() &&
+                    (targetHost == ruleHost || targetHost.endsWith(".$ruleHost")))
+        }
     }
 
     fun isBlockedHost(
@@ -290,15 +422,33 @@ object WebBlockFilter {
     fun isBlockedUrl(
         url: String?,
         blockAiStudio: Boolean = false,
-        blockOnlineAndPrepaidBanks: Boolean = true
+        blockOnlineAndPrepaidBanks: Boolean = true,
+        customBlockedUrls: Set<String> = emptySet()
     ): Boolean {
-        val host = extractHostFromUrl(url)
+        if (url.isNullOrBlank()) return false
+        val effective = unwrapIntentUrl(url)
+        if (matchesCustomBlockedRule(effective, customBlockedUrls)) return true
+
+        val host = extractHostFromUrl(effective)
         if (host.isEmpty()) return false
-        if (blockOnlineAndPrepaidBanks && isBankingLoginUrl(url)) return true
-        return isBlockedHost(
-            host = host,
-            blockAiStudio = blockAiStudio,
-            blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks
-        )
+        if (blockOnlineAndPrepaidBanks && isBankingLoginUrl(effective)) return true
+        if (isBlockedHost(
+                host = host,
+                blockAiStudio = blockAiStudio,
+                blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks
+            )
+        ) {
+            return true
+        }
+
+        val embeddedRedirects = extractEmbeddedRedirectUrls(effective)
+        return embeddedRedirects.any { nested ->
+            isBlockedUrl(
+                url = nested,
+                blockAiStudio = blockAiStudio,
+                blockOnlineAndPrepaidBanks = blockOnlineAndPrepaidBanks,
+                customBlockedUrls = customBlockedUrls
+            )
+        }
     }
 }
