@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.MainActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
@@ -121,6 +123,14 @@ class BlockedOverlayActivity : ComponentActivity() {
                             repository.securityPrefs.grantTempAppOverride(blockedPackage, 90_000L)
                         }
                         finish()
+                    },
+                    onOpenGamesHub = {
+                        val gamesIntent = Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            putExtra(MainActivity.EXTRA_OPEN_GAMES_HUB, true)
+                        }
+                        startActivity(gamesIntent)
+                        finish()
                     }
                 )
             }
@@ -156,7 +166,8 @@ private fun BlockedShieldScreen(
     onGoHome: () -> Unit,
     onOpenAndroidUpdate: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
-    onAdminAuthorized: () -> Unit
+    onAdminAuthorized: () -> Unit,
+    onOpenGamesHub: () -> Unit
 ) {
     val config = remember { repository.securityPrefs.getConfig() }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -344,6 +355,30 @@ private fun BlockedShieldScreen(
                 Text(
                     text = "Return to Safe Home",
                     style = MaterialTheme.typography.labelLarge
+                )
+            }
+
+            OutlinedButton(
+                onClick = onOpenGamesHub,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("overlay_open_games_hub_button"),
+                border = BorderStroke(1.dp, SovereignGold),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SovereignGold)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SportsEsports,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = SovereignGold
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = "Play Cool Games & Gemini Features",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
                 )
             }
 

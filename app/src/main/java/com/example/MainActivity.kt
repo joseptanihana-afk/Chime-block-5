@@ -29,10 +29,12 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -83,6 +85,7 @@ import com.example.ui.components.NumericPinPad
 import com.example.ui.components.PinChallengeDialog
 import com.example.ui.components.PinDotsIndicator
 import com.example.ui.screens.BlockedAppsScreen
+import com.example.ui.screens.GamesAndGeminiHubScreen
 import com.example.ui.screens.OnboardingSetupScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.VaultDashboardScreen
@@ -94,6 +97,7 @@ import com.example.ui.theme.VaultLockTheme
 const val ROUTE_VAULT = "vault_dashboard"
 const val ROUTE_BLOCKLIST = "blocked_apps"
 const val ROUTE_SECURITY = "security_center"
+const val ROUTE_GAMES_GEMINI = "games_gemini"
 
 private data class VaultNavItem(
     val route: String,
@@ -105,16 +109,20 @@ private data class VaultNavItem(
 
 class MainActivity : ComponentActivity() {
     private var pendingExternalUrl by mutableStateOf<String?>(null)
+    private var pendingOpenGamesHub by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingExternalUrl = intent?.getStringExtra(EXTRA_OPEN_BROWSER_URL)
+        pendingOpenGamesHub = intent?.getBooleanExtra(EXTRA_OPEN_GAMES_HUB, false) == true
         setContent {
             VaultLockTheme(darkTheme = true) {
                 VaultLockApp(
                     externalUrlRequest = pendingExternalUrl,
-                    onExternalUrlConsumed = { pendingExternalUrl = null }
+                    onExternalUrlConsumed = { pendingExternalUrl = null },
+                    openGamesHubRequest = pendingOpenGamesHub,
+                    onGamesHubConsumed = { pendingOpenGamesHub = false }
                 )
             }
         }
@@ -126,10 +134,14 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_OPEN_BROWSER_URL)?.takeIf { it.isNotBlank() }?.let { url ->
             pendingExternalUrl = url
         }
+        if (intent.getBooleanExtra(EXTRA_OPEN_GAMES_HUB, false)) {
+            pendingOpenGamesHub = true
+        }
     }
 
     companion object {
         const val EXTRA_OPEN_BROWSER_URL = "extra_open_browser_url"
+        const val EXTRA_OPEN_GAMES_HUB = "extra_open_games_hub"
     }
 }
 
@@ -138,7 +150,9 @@ class MainActivity : ComponentActivity() {
 fun VaultLockApp(
     viewModel: VaultViewModel = viewModel(),
     externalUrlRequest: String? = null,
-    onExternalUrlConsumed: () -> Unit = {}
+    onExternalUrlConsumed: () -> Unit = {},
+    openGamesHubRequest: Boolean = false,
+    onGamesHubConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -257,6 +271,13 @@ fun VaultLockApp(
                 selectedIcon = Icons.Filled.Security,
                 unselectedIcon = Icons.Outlined.Security,
                 testTag = "nav_security"
+            ),
+            VaultNavItem(
+                route = ROUTE_GAMES_GEMINI,
+                label = "Hub",
+                selectedIcon = Icons.Filled.SportsEsports,
+                unselectedIcon = Icons.Outlined.SportsEsports,
+                testTag = "nav_games_gemini"
             )
         )
     }
@@ -268,6 +289,19 @@ fun VaultLockApp(
     LaunchedEffect(externalUrlRequest) {
         if (!externalUrlRequest.isNullOrBlank()) {
             onExternalUrlConsumed()
+        }
+    }
+
+    LaunchedEffect(openGamesHubRequest) {
+        if (openGamesHubRequest) {
+            navController.navigate(ROUTE_GAMES_GEMINI) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onGamesHubConsumed()
         }
     }
 
@@ -424,6 +458,9 @@ fun VaultLockApp(
                                     viewModel.requestAdminAction(action)
                                 }
                             )
+                        }
+                        composable(ROUTE_GAMES_GEMINI) {
+                            GamesAndGeminiHubScreen()
                         }
                     }
                 }
