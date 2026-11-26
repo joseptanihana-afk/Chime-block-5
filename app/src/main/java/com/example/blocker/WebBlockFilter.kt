@@ -23,6 +23,44 @@ object WebBlockFilter {
         "aiplatform.google"
     )
 
+    val googleResearchEngineeringDomains: Set<String> = setOf(
+        "research.google",
+        "research.google.com",
+        "deepmind.google",
+        "deepmind.com",
+        "labs.google",
+        "labs.google.com",
+        "experiments.withgoogle.com",
+        "colab.research.google.com",
+        "colab.google",
+        "colab.google.com",
+        "notebooklm.google",
+        "notebooklm.google.com",
+        "ai.google",
+        "ai.google.dev",
+        "developers.generativeai.google",
+        "generativeai.google",
+        "aistudio.google.com",
+        "makersuite.google.com",
+        "alkalimakersuite-pa.clients6.google.com",
+        "aistudio.sandbox.google.com",
+        "ai.studio",
+        "aistudio.google",
+        "aistudio.dev",
+        "aiplatform.google"
+    )
+
+    private val googleResearchAndEngineeringPaths: List<String> = listOf(
+        "cloud.google.com/vertex-ai",
+        "console.cloud.google.com/vertex-ai",
+        "console.cloud.google.com/ai",
+        "cloud.google.com/ai-platform",
+        "console.cloud.google.com/ai-platform",
+        "cloud.google.com/generative-ai-studio",
+        "google.com/research",
+        "google.com/labs"
+    )
+
     val prepaidBankDomains: Set<String> = setOf(
         "chime.com",
         "app.chime.com",
@@ -278,9 +316,33 @@ object WebBlockFilter {
     fun isAiStudioHost(host: String): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        return aiStudioDomains.any { target ->
+        return (aiStudioDomains + googleResearchEngineeringDomains).any { target ->
             clean == target || clean.endsWith(".$target")
         }
+    }
+
+    fun isGoogleResearchEngineeringHost(host: String): Boolean {
+        val clean = normalizeHost(host)
+        if (clean.isEmpty()) return false
+        return googleResearchEngineeringDomains.any { target ->
+            clean == target || clean.endsWith(".$target")
+        }
+    }
+
+    fun isGoogleResearchEngineeringUrl(url: String?): Boolean {
+        val raw = url?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val effective = unwrapIntentUrl(raw).lowercase()
+        val host = extractHostFromUrl(effective)
+        if (isGoogleResearchEngineeringHost(host)) return true
+        val normalized = normalizeUrlRule(effective)
+        return googleResearchAndEngineeringPaths.any { path ->
+            normalized == path || normalized.startsWith("$path/") || normalized.contains(path)
+        }
+    }
+
+    fun isAiStudioOrGoogleResearchHost(host: String): Boolean {
+        return isAiStudioHost(host) || isGoogleResearchEngineeringHost(host)
     }
 
     fun isOnlineBankingOrPrepaidHost(host: String): Boolean {
@@ -414,7 +476,7 @@ object WebBlockFilter {
     ): Boolean {
         val clean = normalizeHost(host)
         if (clean.isEmpty()) return false
-        if (blockAiStudio && isAiStudioHost(clean)) return true
+        if (blockAiStudio && (isAiStudioHost(clean) || isGoogleResearchEngineeringHost(clean))) return true
         if (blockOnlineAndPrepaidBanks && isOnlineBankingOrPrepaidHost(clean)) return true
         return false
     }
@@ -432,6 +494,7 @@ object WebBlockFilter {
         val host = extractHostFromUrl(effective)
         if (host.isEmpty()) return false
         if (blockOnlineAndPrepaidBanks && isBankingLoginUrl(effective)) return true
+        if (blockAiStudio && isGoogleResearchEngineeringUrl(effective)) return true
         if (isBlockedHost(
                 host = host,
                 blockAiStudio = blockAiStudio,

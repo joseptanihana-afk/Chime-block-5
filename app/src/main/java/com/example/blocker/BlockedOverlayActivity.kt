@@ -237,7 +237,8 @@ private fun BlockedShieldScreen(
             ) {
                 Text(
                     text = when {
-                        isWebShield && blockedAppName.contains("AI Studio", ignoreCase = true) -> "AI STUDIO WEB SHIELD"
+                        isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
+                            blockedAppName.contains("AI Studio", ignoreCase = true)) -> "GOOGLE RESEARCH & AI ENGINEERING SHIELD"
                         isWebShield -> "ONLINE & PREPAID BANKING WEB SHIELD"
                         isInstallGuard && !isTamperShield -> "APP INSTALL BLOCKED"
                         isTamperShield -> "ANTI-TAMPER & INSTALL SHIELD"
@@ -255,8 +256,9 @@ private fun BlockedShieldScreen(
                 )
                 Text(
                     text = when {
-                        isWebShield && blockedAppName.contains("AI Studio", ignoreCase = true) ->
-                            "Google AI Studio (aistudio.google.com) is blocked by your optional web filter. Video and general research websites stay accessible."
+                        isWebShield && (blockedAppName.contains("Google Research", ignoreCase = true) ||
+                            blockedAppName.contains("AI Studio", ignoreCase = true)) ->
+                            "Google Research Engineering, DeepMind, Labs, AI Studio, and experimental AI engineering features are detected and blocked during your 2-year savings lock. General research and video websites remain open."
                         isWebShield ->
                             "Online banking, banking institutions, and learned bank login portals are blocked on your external browser (no built-in browser in app, zero VPN/DNS). VaultLock automatically learned this portal so next time you attempt to log in, it will be blocked immediately. Research and video websites remain open."
                         isInstallGuard ->

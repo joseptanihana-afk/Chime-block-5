@@ -499,4 +499,68 @@ class ExampleRobolectricTest {
             db.close()
         }
     }
+
+    @Test
+    fun `built-in detector detects Google Research Engineering and new AI features without simulation`() {
+        val googleResearchUrls = listOf(
+            "https://research.google/",
+            "https://research.google.com/pubs/archive.html",
+            "https://colab.research.google.com/notebooks/intro.ipynb",
+            "https://colab.google/",
+            "https://deepmind.google/technologies/gemini/",
+            "https://deepmind.com/about",
+            "https://labs.google/fx/",
+            "https://labs.google.com/experiments",
+            "https://experiments.withgoogle.com/collection/ai",
+            "https://notebooklm.google.com/",
+            "https://notebooklm.google/",
+            "https://ai.google.dev/gemini-api/docs",
+            "https://ai.google/research/",
+            "https://aistudio.google.com/prompts/new_chat",
+            "https://makersuite.google.com/app/home",
+            "https://console.cloud.google.com/vertex-ai/workbench",
+            "https://cloud.google.com/vertex-ai/docs",
+            "https://cloud.google.com/generative-ai-studio"
+        )
+
+        for (url in googleResearchUrls) {
+            assertTrue(
+                "Expected $url to be detected as Google Research Engineering",
+                WebBlockFilter.isGoogleResearchEngineeringUrl(url) ||
+                    WebBlockFilter.isGoogleResearchEngineeringHost(WebBlockFilter.extractHostFromUrl(url))
+            )
+            assertTrue(
+                "Expected $url to be blocked when Google Research / AI Studio blocker is enabled",
+                WebBlockFilter.isBlockedUrl(
+                    url = url,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = false
+                )
+            )
+        }
+
+        // Standard Google Search, YouTube, Wikipedia, and general educational research remain freely accessible
+        val safeResearchUrls = listOf(
+            "https://www.google.com/search?q=machine+learning+tutorial",
+            "https://www.youtube.com/watch?v=k2P_amSNP6c",
+            "https://en.wikipedia.org/wiki/Artificial_intelligence",
+            "https://arxiv.org/abs/1706.03762",
+            "https://github.com/google/guava"
+        )
+
+        for (safeUrl in safeResearchUrls) {
+            assertFalse(
+                "Expected $safeUrl to NOT be blocked by Google Research Engineering filter",
+                WebBlockFilter.isGoogleResearchEngineeringUrl(safeUrl)
+            )
+            assertFalse(
+                "Expected $safeUrl to stay open",
+                WebBlockFilter.isBlockedUrl(
+                    url = safeUrl,
+                    blockAiStudio = true,
+                    blockOnlineAndPrepaidBanks = true
+                )
+            )
+        }
+    }
 }

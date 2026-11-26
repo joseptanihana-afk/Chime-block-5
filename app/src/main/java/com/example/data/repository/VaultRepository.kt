@@ -327,6 +327,7 @@ class VaultRepository(
         const val EVENT_ONE_TIME_PIN_USED = "ONE_TIME_PIN_USED"
         const val EVENT_SYSTEM_UPDATE_ALLOWED = "SYSTEM_UPDATE_ALLOWED"
         const val EVENT_PORTAL_LEARNED = "PORTAL_LEARNED"
+        const val EVENT_GOOGLE_RESEARCH_BLOCKED = "GOOGLE_RESEARCH_BLOCKED"
 
         @Volatile
         private var INSTANCE: VaultRepository? = null

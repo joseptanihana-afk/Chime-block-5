@@ -388,7 +388,8 @@ object BankingAppCatalog {
         "vanguard.android", "vanguard group", "etrade",
         "transferwise", "wise money", "revolut", "onepay", "onefinance", "varo", "current.app",
         "com.dave", "klarna", "affirm", "afterpay",
-        "aistudio", "ai.studio", "makersuite", "aibuild", "ai build", "aicode", "aigenerator"
+        "aistudio", "ai.studio", "makersuite", "aibuild", "ai build", "aicode", "aigenerator",
+        "research.google", "deepmind", "google labs", "vertex ai", "vertexai", "google colab"
     ) + prepaidKeywords + p2pKeywords
 
     private val bankWordBoundaryRegex = Regex("""\b(fcu|citi|pnc|bank|checking|savings|brokerage)\b""")

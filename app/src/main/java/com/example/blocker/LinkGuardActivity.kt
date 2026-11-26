@@ -52,8 +52,11 @@ class LinkGuardActivity : ComponentActivity() {
         if (isBlocked) {
             val isChimeLink = host.contains("chime") ||
                 targetUrl.contains("chime.com", ignoreCase = true)
+            val isGoogleResearchLink = config.isAiStudioWebBlockerEnabled &&
+                (WebBlockFilter.isGoogleResearchEngineeringUrl(targetUrl) ||
+                    WebBlockFilter.isGoogleResearchEngineeringHost(host))
             val isAiStudioLink = config.isAiStudioWebBlockerEnabled &&
-                WebBlockFilter.isAiStudioHost(host)
+                (WebBlockFilter.isAiStudioHost(host) || isGoogleResearchLink)
 
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 if (isBankingLogin && !isAiStudioLink) {
@@ -68,8 +71,13 @@ class LinkGuardActivity : ComponentActivity() {
                     }
                 } else {
                     repository.logSecurityEvent(
-                        eventType = VaultRepository.EVENT_WEB_BLOCKED,
+                        eventType = if (isGoogleResearchLink) {
+                            VaultRepository.EVENT_GOOGLE_RESEARCH_BLOCKED
+                        } else {
+                            VaultRepository.EVENT_WEB_BLOCKED
+                        },
                         title = when {
+                            isGoogleResearchLink -> "Blocked Google Research Engineering Link"
                             isChimeLink -> "Blocked Chime Login Link"
                             isAiStudioLink -> "Blocked AI Studio Web Link"
                             else -> "Blocked Banking / Prepaid Web Link"
@@ -89,6 +97,7 @@ class LinkGuardActivity : ComponentActivity() {
                 putExtra(
                     BlockedOverlayActivity.EXTRA_BLOCKED_APP_NAME,
                     when {
+                        isGoogleResearchLink -> "Google Research Engineering (${host.ifBlank { "research.google" }})"
                         isChimeLink -> "Chime Web Login (${host.ifBlank { "app.chime.com/login" }})"
                         isAiStudioLink -> "AI Studio (${host.ifBlank { "Web" }})"
                         else -> "Learned Bank Login Portal (${host.ifBlank { "Web" }})"

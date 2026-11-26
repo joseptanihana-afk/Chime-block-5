@@ -226,8 +226,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
-                        title = "Block AI Studio Domain Only (Optional)",
-                        subtitle = "Optional HTTP/HTTPS URL filter for aistudio.google.com via External Browser Link Guard (no VPN/DNS); off by default so research sites stay open.",
+                        title = "Google Research Engineering & AI Studio Blocker",
+                        subtitle = "Built-in detection for Google Research (research.google, colab), DeepMind, Labs, AI Studio, Vertex AI, and new AI engineering features in external browsers (Chrome, Samsung Internet, Firefox, etc.) without VPN or DNS simulation.",
                         checked = config.isAiStudioWebBlockerEnabled,
                         testTag = "switch_ai_studio_web_blocker",
                         onToggle = {

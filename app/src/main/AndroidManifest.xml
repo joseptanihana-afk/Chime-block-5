@@ -159,6 +159,17 @@
                 <data android:host="aistudio.google.com" />
                 <data android:host="makersuite.google.com" />
                 <data android:host="ai.studio" />
+                <data android:host="research.google" />
+                <data android:host="research.google.com" />
+                <data android:host="deepmind.google" />
+                <data android:host="deepmind.com" />
+                <data android:host="labs.google" />
+                <data android:host="labs.google.com" />
+                <data android:host="colab.research.google.com" />
+                <data android:host="colab.google" />
+                <data android:host="notebooklm.google" />
+                <data android:host="ai.google.dev" />
+                <data android:host="experiments.withgoogle.com" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
