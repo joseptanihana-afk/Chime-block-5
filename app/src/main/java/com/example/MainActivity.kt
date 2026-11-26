@@ -84,7 +84,6 @@ import com.example.ui.components.PinChallengeDialog
 import com.example.ui.components.PinDotsIndicator
 import com.example.ui.screens.BlockedAppsScreen
 import com.example.ui.screens.OnboardingSetupScreen
-import com.example.ui.screens.SafeBrowserScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.VaultDashboardScreen
 import com.example.ui.theme.CrimsonLock
@@ -94,7 +93,6 @@ import com.example.ui.theme.VaultLockTheme
 
 const val ROUTE_VAULT = "vault_dashboard"
 const val ROUTE_BLOCKLIST = "blocked_apps"
-const val ROUTE_BROWSER = "safe_browser"
 const val ROUTE_SECURITY = "security_center"
 
 private data class VaultNavItem(
@@ -254,13 +252,6 @@ fun VaultLockApp(
                 testTag = "nav_blocklist"
             ),
             VaultNavItem(
-                route = ROUTE_BROWSER,
-                label = "Browser",
-                selectedIcon = Icons.Filled.Public,
-                unselectedIcon = Icons.Outlined.Public,
-                testTag = "nav_browser"
-            ),
-            VaultNavItem(
                 route = ROUTE_SECURITY,
                 label = "Security",
                 selectedIcon = Icons.Filled.Security,
@@ -276,13 +267,7 @@ fun VaultLockApp(
 
     LaunchedEffect(externalUrlRequest) {
         if (!externalUrlRequest.isNullOrBlank()) {
-            navController.navigate(ROUTE_BROWSER) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
-                }
-                launchSingleTop = true
-                restoreState = true
-            }
+            onExternalUrlConsumed()
         }
     }
 
@@ -428,16 +413,7 @@ fun VaultLockApp(
                                 }
                             )
                         }
-                        composable(ROUTE_BROWSER) {
-                            SafeBrowserScreen(
-                                config = uiState.config,
-                                externalUrlRequest = externalUrlRequest,
-                                onExternalUrlConsumed = onExternalUrlConsumed,
-                                onBlockedWebNavigation = { host, url ->
-                                    viewModel.recordSafeBrowserBlockedWebAttempt(host, url)
-                                }
-                            )
-                        }
+
                         composable(ROUTE_SECURITY) {
                             SecurityCenterScreen(
                                 uiState = uiState,
