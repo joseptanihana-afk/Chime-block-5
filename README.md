@@ -1,11 +1,64 @@
-<div align="center">
+# VaultLock
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**VaultLock** is an Android self-lock application built with Kotlin and Jetpack Compose that enforces a **2-year commitment** blocking **banking institutions, online banking, prepaid banks, Chime, and Yahoo Mail** across both native Android apps and mobile browsers—using real Android OS enforcement with **no simulation and no currency tracking**.
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Install APK from This Repository
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+Once this project is pushed to your own GitHub repository, use the direct install link below from your repo's `README.md`:
 
-</div>
+- **Direct APK Download (This Repo):**
+  [Download & Install `VaultLock.apk`](./releases/VaultLock.apk?raw=true)
+- **GitHub Releases (This Repo):**
+  [View Releases in This Repository](../../releases/latest)
+
+> **Why relative links?** Both links above automatically point to **your own GitHub repository** where this `README.md` lives—never another person's repository.
+
+### How to Install the APK on Android
+
+1. Push this project to your own GitHub repository (including `releases/VaultLock.apk`).
+2. Open your repository on your Android phone and tap **[Download & Install `VaultLock.apk`](./releases/VaultLock.apk?raw=true)**.
+3. When prompted, allow **Install unknown apps** for your browser or file manager in Android Settings.
+4. Tap **Install** and open **VaultLock**.
+5. Complete the 3-step setup to create your **One-Time 2-Year PIN** (1 override allowance per 2-year term).
+6. Enable the 5 Android protection layers on the **Vault** dashboard:
+   - **Usage Access** (real-time foreground detection for banks, online banking, prepaid banks & Yahoo Mail)
+   - **Display Over Other Apps** (projects the instant lock shield over blocked apps)
+   - **Device Admin** (blocks standard uninstallation during the 2-year lock)
+   - **Background Guard Notification** (keeps monitoring active across restarts)
+   - **Online Banking & Web Firewall (VPN DNS)** (blocks online banking, bank institutions, prepaid banks & AI Studio across Chrome and all browsers)
+
+---
+
+## What VaultLock Blocks
+
+- **Banking Institutions & Credit Unions:** Chase, Bank of America, Wells Fargo, Capital One, Citi, Discover, U.S. Bank, PNC, TD Bank, Truist, Regions, Fifth Third, Huntington, KeyBank, M&T Bank, Citizens Bank, BMO, USAA, Navy Federal Credit Union, Synchrony, Barclays, American Express, Charles Schwab, Fidelity, and any newly detected or installed bank/credit union app.
+- **Prepaid Banks & Reloadable Cards:** Chime, Netspend, Green Dot, GO2bank, GoBank, Bluebird, Amex Serve, Walmart MoneyCard, Brink's Money Prepaid, ACE Flare, Payfare, RushCard, Spruce, Step, Payoneer, OnePay, and One Finance.
+- **Online Banking & Neobanks:** SoFi, Ally, Varo, Current, Dave, MoneyLion, Brigit, Revolut, Wise, Marcus, Cash App, Venmo, PayPal, and Zelle.
+- **Online Banking & Prepaid Web Portals (All Browsers):** On-device `VpnService` DNS firewall blocks banking institution websites (`.bank`, `.creditunion`, Chase, BofA, Wells Fargo, etc.), prepaid bank portals (Netspend, Green Dot, GO2bank, Bluebird, Chime, Walmart MoneyCard, etc.), Yahoo Mail web, AI Studio domains, and Secure DNS (DoH) bypass hosts across Chrome, Samsung Internet, Firefox, Edge, Brave, Opera, and DuckDuckGo.
+- **Email & Recovery:** Yahoo Mail and Yahoo Mail Lite.
+- **Anti-Tamper & Install Guard:** Blocks Package Installers, third-party app stores, and unauthorized Android Settings access, and automatically detects and locks newly installed bank/prepaid apps.
+
+---
+
+## Security & Commitment Model
+
+- **2-Year Self-Lock Cycle:** Locks automatically for 24 months and can auto-relock every 2 years.
+- **One-Time PIN per 2 Years:** Protected with salted `PBKDF2WithHmacSHA256` hashing and brute-force cooldowns. You receive **1 single PIN use per 2-year term** for unblocking or disabling protections; once consumed, overrides seal until the 2-year cycle finishes.
+- **Real OS Enforcement Only:** No simulated balances, no currency tracking, and no mock timers.
+
+---
+
+## Build APK from Source
+
+```bash
+gradle :app:assembleDebug
+cp app/build/outputs/apk/debug/app-debug.apk releases/VaultLock.apk
+```
+
+Run the unit and Robolectric test suite:
+
+```bash
+gradle :app:testDebugUnitTest
+```
