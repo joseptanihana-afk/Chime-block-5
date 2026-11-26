@@ -216,8 +216,8 @@ fun SecurityCenterScreen(
 
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
-                        title = "Block Online Banking & Prepaid Banks in Browsers",
-                        subtitle = "Filters banking institutions, online banking & prepaid bank sites (Netspend, Green Dot, GO2bank, Bluebird, Chime) while allowing video & research in all browsers.",
+                        title = "Block Online Banking & Prepaid Banks in Web",
+                        subtitle = "Filters banking institutions, online banking & prepaid bank URLs (Netspend, Green Dot, GO2bank, Bluebird, Chime) via Safe Research Browser & Link Guard (zero VPN, zero DNS) while allowing video & research.",
                         checked = config.isOnlineBankingWebBlockerEnabled,
                         testTag = "switch_online_banking_web_blocker",
                         onToggle = {
@@ -230,7 +230,7 @@ fun SecurityCenterScreen(
                     SecurityToggleRow(
                         icon = Icons.Default.PublicOff,
                         title = "Block AI Studio Domain Only (Optional)",
-                        subtitle = "Optional DNS filter for aistudio.google.com across browsers; off by default so research sites stay open.",
+                        subtitle = "Optional HTTP/HTTPS URL filter for aistudio.google.com via Link Guard & Safe Browser (no VPN/DNS); off by default so research sites stay open.",
                         checked = config.isAiStudioWebBlockerEnabled,
                         testTag = "switch_ai_studio_web_blocker",
                         onToggle = {

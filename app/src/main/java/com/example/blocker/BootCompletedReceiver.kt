@@ -12,9 +12,6 @@ class BootCompletedReceiver : BroadcastReceiver() {
             val config = SecurityPrefs(context).getConfig()
             if (config.isProtectionActive) {
                 BlockerMonitorService.start(context)
-                if (config.isAiStudioWebBlockerEnabled) {
-                    WebFilterVpnService.start(context)
-                }
             }
         }
     }

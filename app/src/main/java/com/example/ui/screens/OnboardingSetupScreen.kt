@@ -240,7 +240,7 @@ fun OnboardingSetupScreen(
                                             )
                                         }
                                         Text(
-                                            text = "Filters online banking portals, .bank domains & prepaid bank sites in all browsers while allowing videos and research.",
+                                            text = "Filters online banking portals, .bank domains & prepaid bank sites via Link Guard & Safe Research Browser (no VPN/DNS) while allowing videos and research.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -445,7 +445,7 @@ fun OnboardingSetupScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Uses real Android Usage Access, Overlay Shield, VPN DNS Firewall, and Device Admin uninstall protection — no simulator.",
+                        text = "Uses real Android Usage Access, Overlay Shield, URL Link Guard, Safe Browser, and Device Admin uninstall protection — zero VPN/DNS, no simulator.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

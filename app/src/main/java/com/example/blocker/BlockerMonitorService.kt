@@ -131,18 +131,8 @@ class BlockerMonitorService : Service() {
 
                 val config = repository.securityPrefs.getConfig()
                 if (!config.isProtectionActive) {
-                    WebFilterVpnService.stop(this@BlockerMonitorService)
                     stopMonitoringAndSelf()
                     break
-                }
-
-                val anyWebBlockerEnabled = config.isAiStudioWebBlockerEnabled || config.isOnlineBankingWebBlockerEnabled
-                if (anyWebBlockerEnabled && SystemPermissionsHelper.hasVpnPermission(this@BlockerMonitorService)) {
-                    if (!WebFilterVpnService.isRunning) {
-                        WebFilterVpnService.start(this@BlockerMonitorService)
-                    }
-                } else if (WebFilterVpnService.isRunning) {
-                    WebFilterVpnService.stop(this@BlockerMonitorService)
                 }
 
                 if (config.isInstallBlockerEnabled && scanTickCount % INSTALL_SCAN_EVERY_TICKS == 0) {

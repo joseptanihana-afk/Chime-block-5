@@ -186,7 +186,6 @@ object BankingAppCatalog {
         "usageaccess",
         "drawoverlay",
         "manageoverlay",
-        "vpnsettings",
         "accessibility",
         "forcestop"
     )

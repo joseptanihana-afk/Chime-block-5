@@ -3,13 +3,14 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.blocker.DnsPacketFilter
+import com.example.blocker.WebBlockFilter
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.db.SavingsDepositEntity
 import com.example.data.db.VaultDatabase
 import com.example.data.repository.VaultRepository
 import com.example.security.PinHasher
 import com.example.security.SecurityPrefs
+import com.example.security.SystemPermissionsHelper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -211,92 +212,53 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `dns packet filter blocks online banking, banking institutions, prepaid banks, and DoH while allowing video and research`() {
-        assertTrue(DnsPacketFilter.isAiStudioDomain("aistudio.google.com"))
-        assertTrue(DnsPacketFilter.isAiStudioDomain("makersuite.google.com"))
-        assertTrue(DnsPacketFilter.isBlockedDomain("aistudio.google.com"))
-        assertTrue(DnsPacketFilter.isBlockedDomain("dns.google"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("secure.chase.com"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("onlinebanking.firstnational.com"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("portal.mycreditunion.bank"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("netspend.com"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("secure.greendot.com"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("go2bank.com"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("bluebird.com"))
-        assertTrue(DnsPacketFilter.isOnlineBankingOrPrepaidDomain("app.chime.com"))
-        assertTrue(DnsPacketFilter.isBlockedDomain("walmartmoneycard.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("www.wikipedia.org"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("github.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("www.youtube.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("youtu.be"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("www.google.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("scholar.google.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("openai.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("chatgpt.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("claude.ai"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("www.yahoo.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("search.yahoo.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("federalreserve.gov"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("economics.harvard.edu"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("vimeo.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("stackoverflow.com"))
-        assertFalse(DnsPacketFilter.isBlockedDomain("arxiv.org"))
-        assertTrue(DnsPacketFilter.isBlockedDomain("mail.yahoo.com"))
-        assertTrue(DnsPacketFilter.isBlockedDomain("login.yahoo.com"))
+    fun `web block filter blocks online banking, banking institutions, prepaid banks, and Yahoo Mail without VPN or DNS while allowing video and research`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Verify SystemProtectionStatus uses 4 OS layers without any VPN permission check
+        val status = SystemPermissionsHelper.getStatus(context)
+        assertTrue(status.readinessCount in 0..4)
+
+        assertTrue(WebBlockFilter.isAiStudioHost("aistudio.google.com"))
+        assertTrue(WebBlockFilter.isAiStudioHost("makersuite.google.com"))
+        assertTrue(WebBlockFilter.isBlockedHost("aistudio.google.com", blockAiStudio = true))
+        assertFalse(WebBlockFilter.isBlockedHost("aistudio.google.com", blockAiStudio = false))
+
+        assertTrue(WebBlockFilter.isBlockedUrl("https://secure.chase.com/login"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://onlinebanking.firstnational.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://portal.mycreditunion.bank"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://netspend.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://secure.greendot.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://go2bank.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://bluebird.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://app.chime.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://walmartmoneycard.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://mail.yahoo.com"))
+        assertTrue(WebBlockFilter.isBlockedUrl("https://login.yahoo.com"))
+
+        // Research, video, search, and general browsing remain allowed
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.google.com/search?q=chime+review"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.youtube.com/watch?v=abc"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://youtu.be/abc"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://en.wikipedia.org"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://github.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://scholar.google.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://openai.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://chatgpt.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://claude.ai"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://www.yahoo.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://search.yahoo.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://federalreserve.gov"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://economics.harvard.edu"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://vimeo.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://stackoverflow.com"))
+        assertFalse(WebBlockFilter.isBlockedUrl("https://arxiv.org"))
 
         assertTrue(BankingAppCatalog.isBrowserApp("com.android.chrome"))
         assertTrue(BankingAppCatalog.isBrowserApp("com.sec.android.app.sbrowser"))
         assertTrue(BankingAppCatalog.isBrowserApp("org.mozilla.firefox"))
         assertTrue(BankingAppCatalog.isBrowserApp("com.brave.browser"))
         assertFalse(BankingAppCatalog.isBrowserApp("com.android.calculator2"))
-
-        // Construct synthetic IPv4 + UDP + DNS query for aistudio.google.com
-        val qName = byteArrayOf(
-            8, 'a'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte(), 't'.code.toByte(), 'u'.code.toByte(), 'd'.code.toByte(), 'i'.code.toByte(), 'o'.code.toByte(),
-            6, 'g'.code.toByte(), 'o'.code.toByte(), 'o'.code.toByte(), 'g'.code.toByte(), 'l'.code.toByte(), 'e'.code.toByte(),
-            3, 'c'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
-            0
-        )
-        val dnsQuery = ByteArray(12 + qName.size + 4)
-        dnsQuery[0] = 0x12
-        dnsQuery[1] = 0x34
-        dnsQuery[2] = 0x01 // RD=1
-        dnsQuery[5] = 0x01 // QDCOUNT=1
-        System.arraycopy(qName, 0, dnsQuery, 12, qName.size)
-        dnsQuery[12 + qName.size + 1] = 0x01 // QTYPE=A
-        dnsQuery[12 + qName.size + 3] = 0x01 // QCLASS=IN
-
-        val totalLen = 20 + 8 + dnsQuery.size
-        val ipPacket = ByteArray(totalLen)
-        ipPacket[0] = 0x45.toByte()
-        ipPacket[2] = ((totalLen ushr 8) and 0xFF).toByte()
-        ipPacket[3] = (totalLen and 0xFF).toByte()
-        ipPacket[9] = 17.toByte()
-        ipPacket[12] = 10; ipPacket[13] = 111; ipPacket[14] = 222.toByte(); ipPacket[15] = 1
-        ipPacket[16] = 10; ipPacket[17] = 111; ipPacket[18] = 222.toByte(); ipPacket[19] = 2
-        // UDP srcPort=50000, dstPort=53
-        ipPacket[20] = 0xC3.toByte(); ipPacket[21] = 0x50
-        ipPacket[22] = 0x00; ipPacket[23] = 53
-        val udpLen = 8 + dnsQuery.size
-        ipPacket[24] = ((udpLen ushr 8) and 0xFF).toByte()
-        ipPacket[25] = (udpLen and 0xFF).toByte()
-        System.arraycopy(dnsQuery, 0, ipPacket, 28, dnsQuery.size)
-
-        val info = DnsPacketFilter.extractDnsQueryDomain(ipPacket, totalLen)
-        assertEquals("aistudio.google.com", info?.domain)
-
-        val nxResponse = DnsPacketFilter.buildNxDomainIpUdpResponse(
-            requestPacket = ipPacket,
-            requestLength = totalLen,
-            dnsOffset = info!!.dnsOffset,
-            dnsLength = info.dnsLength
-        )
-        assertTrue(nxResponse != null)
-        // Verify swapped destination port == 50000, QR == 1, RCODE == 3 (NXDOMAIN)
-        assertEquals(0xC3.toByte(), nxResponse!![22])
-        assertEquals(0x50.toByte(), nxResponse[23])
-        assertEquals(0x81.toByte(), nxResponse[30])
-        assertEquals(0x83.toByte(), nxResponse[31])
     }
 
     @Test

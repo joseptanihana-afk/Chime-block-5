@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,9 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +76,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import android.app.Activity
 import com.example.security.SystemPermissionsHelper
 import com.example.ui.VaultViewModel
 import com.example.ui.components.ADMIN_PIN_LENGTH
@@ -82,6 +84,7 @@ import com.example.ui.components.PinChallengeDialog
 import com.example.ui.components.PinDotsIndicator
 import com.example.ui.screens.BlockedAppsScreen
 import com.example.ui.screens.OnboardingSetupScreen
+import com.example.ui.screens.SafeBrowserScreen
 import com.example.ui.screens.SecurityCenterScreen
 import com.example.ui.screens.VaultDashboardScreen
 import com.example.ui.theme.CrimsonLock
@@ -91,6 +94,7 @@ import com.example.ui.theme.VaultLockTheme
 
 const val ROUTE_VAULT = "vault_dashboard"
 const val ROUTE_BLOCKLIST = "blocked_apps"
+const val ROUTE_BROWSER = "safe_browser"
 const val ROUTE_SECURITY = "security_center"
 
 private data class VaultNavItem(
@@ -102,21 +106,41 @@ private data class VaultNavItem(
 )
 
 class MainActivity : ComponentActivity() {
+    private var pendingExternalUrl by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingExternalUrl = intent?.getStringExtra(EXTRA_OPEN_BROWSER_URL)
         setContent {
             VaultLockTheme(darkTheme = true) {
-                VaultLockApp()
+                VaultLockApp(
+                    externalUrlRequest = pendingExternalUrl,
+                    onExternalUrlConsumed = { pendingExternalUrl = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN_BROWSER_URL)?.takeIf { it.isNotBlank() }?.let { url ->
+            pendingExternalUrl = url
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_BROWSER_URL = "extra_open_browser_url"
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultLockApp(
-    viewModel: VaultViewModel = viewModel()
+    viewModel: VaultViewModel = viewModel(),
+    externalUrlRequest: String? = null,
+    onExternalUrlConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -156,16 +180,6 @@ fun VaultLockApp(
         viewModel.refreshDeviceState()
     }
 
-    val vpnPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK || SystemPermissionsHelper.hasVpnPermission(context)) {
-            viewModel.onVpnConsentGranted()
-        } else {
-            viewModel.refreshDeviceState()
-        }
-    }
-
     val openUsageAccess = {
         viewModel.grantSettingsGraceBeforePermissionLaunch()
         context.startActivity(SystemPermissionsHelper.createUsageAccessIntent())
@@ -184,15 +198,6 @@ fun VaultLockApp(
     val requestNotificationPermission = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    val enableWebVpn = {
-        val vpnIntent = SystemPermissionsHelper.createVpnPermissionIntent(context)
-        if (vpnIntent != null) {
-            vpnPermissionLauncher.launch(vpnIntent)
-        } else {
-            viewModel.onVpnConsentGranted()
         }
     }
 
@@ -232,6 +237,13 @@ fun VaultLockApp(
                 testTag = "nav_blocklist"
             ),
             VaultNavItem(
+                route = ROUTE_BROWSER,
+                label = "Browser",
+                selectedIcon = Icons.Filled.Public,
+                unselectedIcon = Icons.Outlined.Public,
+                testTag = "nav_browser"
+            ),
+            VaultNavItem(
                 route = ROUTE_SECURITY,
                 label = "Security",
                 selectedIcon = Icons.Filled.Security,
@@ -244,6 +256,18 @@ fun VaultLockApp(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: ROUTE_VAULT
+
+    LaunchedEffect(externalUrlRequest) {
+        if (!externalUrlRequest.isNullOrBlank()) {
+            navController.navigate(ROUTE_BROWSER) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 680.dp
@@ -373,8 +397,7 @@ fun VaultLockApp(
                                 onGrantUsageAccess = openUsageAccess,
                                 onGrantOverlayAccess = openOverlayPermission,
                                 onActivateDeviceAdmin = activateDeviceAdmin,
-                                onRequestNotificationPermission = requestNotificationPermission,
-                                onEnableWebVpn = enableWebVpn
+                                onRequestNotificationPermission = requestNotificationPermission
                             )
                         }
                         composable(ROUTE_BLOCKLIST) {
@@ -385,6 +408,16 @@ fun VaultLockApp(
                                 onScanInstalledBanks = { viewModel.scanInstalledBanksNow() },
                                 onRequestAdminAction = { action ->
                                     viewModel.requestAdminAction(action)
+                                }
+                            )
+                        }
+                        composable(ROUTE_BROWSER) {
+                            SafeBrowserScreen(
+                                config = uiState.config,
+                                externalUrlRequest = externalUrlRequest,
+                                onExternalUrlConsumed = onExternalUrlConsumed,
+                                onBlockedWebNavigation = { host, url ->
+                                    viewModel.recordSafeBrowserBlockedWebAttempt(host, url)
                                 }
                             )
                         }

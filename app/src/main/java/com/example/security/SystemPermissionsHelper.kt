@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.net.VpnService
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
@@ -18,8 +17,7 @@ data class SystemProtectionStatus(
     val usageStatsGranted: Boolean = false,
     val overlayGranted: Boolean = false,
     val deviceAdminActive: Boolean = false,
-    val notificationsGranted: Boolean = true,
-    val vpnConsentGranted: Boolean = false
+    val notificationsGranted: Boolean = true
 ) {
     val isCoreBlockingReady: Boolean
         get() = usageStatsGranted && overlayGranted
@@ -29,8 +27,7 @@ data class SystemProtectionStatus(
             usageStatsGranted,
             overlayGranted,
             deviceAdminActive,
-            notificationsGranted,
-            vpnConsentGranted
+            notificationsGranted
         ).count { it }
 }
 
@@ -41,8 +38,7 @@ object SystemPermissionsHelper {
             usageStatsGranted = hasUsageStatsPermission(context),
             overlayGranted = hasOverlayPermission(context),
             deviceAdminActive = isDeviceAdminActive(context),
-            notificationsGranted = hasNotificationPermission(context),
-            vpnConsentGranted = hasVpnPermission(context)
+            notificationsGranted = hasNotificationPermission(context)
         )
     }
 
@@ -147,22 +143,6 @@ object SystemPermissionsHelper {
     fun createBluetoothSettingsIntent(): Intent {
         return Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    }
-
-    fun hasVpnPermission(context: Context): Boolean {
-        return try {
-            VpnService.prepare(context) == null
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    fun createVpnPermissionIntent(context: Context): Intent? {
-        return try {
-            VpnService.prepare(context)
-        } catch (_: Exception) {
-            null
         }
     }
 

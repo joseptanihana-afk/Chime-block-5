@@ -72,7 +72,6 @@ fun VaultDashboardScreen(
     onGrantOverlayAccess: () -> Unit,
     onActivateDeviceAdmin: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onEnableWebVpn: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
@@ -276,7 +275,7 @@ fun VaultDashboardScreen(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     1.dp,
-                    if (sys.readinessCount == 5) EmeraldShield.copy(alpha = 0.4f) else SovereignGold.copy(alpha = 0.5f)
+                    if (sys.readinessCount == 4) EmeraldShield.copy(alpha = 0.4f) else SovereignGold.copy(alpha = 0.5f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -295,7 +294,7 @@ fun VaultDashboardScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "${sys.readinessCount}/5 OS security layers active",
+                                text = "${sys.readinessCount}/4 OS security layers active",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -303,7 +302,7 @@ fun VaultDashboardScreen(
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = if (sys.readinessCount == 5) EmeraldShield else SovereignGold
+                            tint = if (sys.readinessCount == 4) EmeraldShield else SovereignGold
                         )
                     }
 
@@ -346,16 +345,6 @@ fun VaultDashboardScreen(
                         testTag = "perm_notifications_button",
                         onAction = onRequestNotificationPermission
                     )
-
-                    SystemPermissionRow(
-                        icon = Icons.Default.PublicOff,
-                        title = "Online Banking & Web Firewall (VPN DNS)",
-                        subtitle = "Blocks online banking, bank institutions & prepaid banks in all browsers while allowing videos and research.",
-                        isGranted = sys.vpnConsentGranted,
-                        actionLabel = "Enable",
-                        testTag = "perm_vpn_shield_button",
-                        onAction = onEnableWebVpn
-                    )
                 }
             }
         }
@@ -387,7 +376,7 @@ fun VaultDashboardScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = "Real OS & DNS blocking coverage — zero simulation",
+                                text = "Real OS & HTTP/HTTPS URL blocking — zero VPN/DNS, zero simulation",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

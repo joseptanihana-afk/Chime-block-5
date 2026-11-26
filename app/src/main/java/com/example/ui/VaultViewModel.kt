@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.blocker.BlockerMonitorService
-import com.example.blocker.WebFilterVpnService
 import com.example.data.catalog.BankingAppCatalog
 import com.example.data.catalog.InstalledDeviceApp
 import com.example.data.db.BlockedAppEntity
@@ -108,7 +107,7 @@ sealed interface PendingAdminAction {
             if (enabled) "Block AI Studio in Browsers" else "Allow AI Studio in Browsers"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter PIN to block aistudio.google.com across Chrome and all browsers."
+                "Enter PIN to block aistudio.google.com in VaultLock Safe Browser & Link Guard (no VPN/DNS)."
             } else {
                 "Disabling the AI Studio Web Blocker consumes your One-Time 2-Year PIN."
             }
@@ -120,7 +119,7 @@ sealed interface PendingAdminAction {
             if (enabled) "Block Online & Prepaid Banking Web" else "Allow Online Banking Web"
         override val promptSubtitle: String =
             if (enabled) {
-                "Enter PIN to block all online banking, bank institutions & prepaid bank websites in every browser."
+                "Enter PIN to block all online banking, bank institutions & prepaid bank URLs via Link Guard & Safe Browser (no VPN/DNS)."
             } else {
                 "Disabling the Online & Prepaid Banking Web Blocker consumes your One-Time 2-Year PIN."
             }
@@ -287,13 +286,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (config.isProtectionActive && !BlockerMonitorService.isRunning) {
             BlockerMonitorService.start(appContext)
         }
-        if (config.isProtectionActive &&
-            (config.isAiStudioWebBlockerEnabled || config.isOnlineBankingWebBlockerEnabled) &&
-            _systemStatus.value.vpnConsentGranted &&
-            !WebFilterVpnService.isRunning
-        ) {
-            WebFilterVpnService.start(appContext)
-        }
         viewModelScope.launch {
             val (installedSet, installedList) = repository.scanInstalledApps()
             _installedPackageNames.value = installedSet
@@ -445,10 +437,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     repository.securityPrefs.setProtectionActive(action.active)
                     if (action.active) {
                         BlockerMonitorService.start(appContext)
-                        val updatedCfg = repository.securityPrefs.getConfig()
-                        if (updatedCfg.isAiStudioWebBlockerEnabled || updatedCfg.isOnlineBankingWebBlockerEnabled) {
-                            WebFilterVpnService.start(appContext)
-                        }
                         repository.logSecurityEvent(
                             eventType = VaultRepository.EVENT_LOCK_STARTED,
                             title = "Blocker Shield Activated",
@@ -457,7 +445,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                         _statusBanner.value = "VaultLock Shield is active."
                     } else {
                         BlockerMonitorService.stop(appContext)
-                        WebFilterVpnService.stop(appContext)
                         repository.logSecurityEvent(
                             eventType = VaultRepository.EVENT_ADMIN_OVERRIDE,
                             title = "Blocker Shield Paused",
@@ -497,19 +484,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
                 is PendingAdminAction.SetAiStudioWebBlocker -> {
                     repository.securityPrefs.setAiStudioWebBlockerEnabled(action.enabled)
-                    val updatedCfg = repository.securityPrefs.getConfig()
-                    if (updatedCfg.isProtectionActive && (updatedCfg.isAiStudioWebBlockerEnabled || updatedCfg.isOnlineBankingWebBlockerEnabled)) {
-                        WebFilterVpnService.start(appContext)
-                    } else {
-                        WebFilterVpnService.stop(appContext)
-                    }
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
                         title = if (action.enabled) "AI Studio Web Blocker Enabled" else "AI Studio Web Blocker Disabled",
-                        detail = "Browser DNS firewall for aistudio.google.com updated."
+                        detail = "HTTP/HTTPS URL & Link Guard for aistudio.google.com updated (no VPN/DNS)."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "AI Studio Web Blocker active for Chrome & all browsers."
+                        "AI Studio Web Blocker active in Safe Browser & Link Guard."
                     } else {
                         "AI Studio Web Blocker disabled (1-Time PIN consumed)."
                     }
@@ -517,19 +498,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
                 is PendingAdminAction.SetOnlineBankingWebBlocker -> {
                     repository.securityPrefs.setOnlineBankingWebBlockerEnabled(action.enabled)
-                    val updatedCfg = repository.securityPrefs.getConfig()
-                    if (updatedCfg.isProtectionActive && (updatedCfg.isAiStudioWebBlockerEnabled || updatedCfg.isOnlineBankingWebBlockerEnabled)) {
-                        WebFilterVpnService.start(appContext)
-                    } else {
-                        WebFilterVpnService.stop(appContext)
-                    }
                     repository.logSecurityEvent(
                         eventType = if (action.enabled) VaultRepository.EVENT_RULE_ENABLED else VaultRepository.EVENT_ADMIN_OVERRIDE,
                         title = if (action.enabled) "Online & Prepaid Banking Web Blocker Enabled" else "Online & Prepaid Banking Web Blocker Disabled",
-                        detail = "Browser DNS firewall for online banking, bank institutions & prepaid banks updated."
+                        detail = "HTTP/HTTPS URL & Link Guard for online banking, bank institutions & prepaid banks updated (no VPN/DNS)."
                     )
                     _statusBanner.value = if (action.enabled) {
-                        "Online banking, bank institutions & prepaid bank websites blocked in all browsers."
+                        "Online banking, bank institutions & prepaid bank URLs blocked via Link Guard & Safe Browser."
                     } else {
                         "Online & prepaid banking web blocker disabled (1-Time PIN consumed)."
                     }
@@ -602,18 +577,20 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         _showNewCyclePinDialog.value = false
     }
 
-    fun onVpnConsentGranted() {
-        val config = repository.securityPrefs.getConfig()
-        if (config.isProtectionActive && (config.isAiStudioWebBlockerEnabled || config.isOnlineBankingWebBlockerEnabled)) {
-            WebFilterVpnService.start(appContext)
+    fun recordSafeBrowserBlockedWebAttempt(host: String, url: String) {
+        viewModelScope.launch {
+            repository.logSecurityEvent(
+                eventType = VaultRepository.EVENT_WEB_BLOCKED,
+                title = "Blocked Banking / Prepaid Website",
+                detail = "Safe Browser blocked $host ($url) without VPN or DNS.",
+                packageName = host
+            )
         }
-        refreshDeviceState()
-        _statusBanner.value = "Online Banking, Prepaid Bank & AI Studio DNS Firewall active."
     }
 
     fun grantSettingsGraceBeforePermissionLaunch() {
         val state = uiState.value
-        if (state.systemStatus.readinessCount < 5 || !state.config.isProtectionActive) {
+        if (state.systemStatus.readinessCount < 4 || !state.config.isProtectionActive) {
             repository.securityPrefs.grantSettingsGraceWindow(45_000L)
         }
     }
